@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: Cite this software using this metadata and identify the Git commit used in your analysis.
 type: software
-title: estuary-amplicon-workflow
+title: amplicon-workflow
 authors:
   - family-names: Zhang
     given-names: Wenru

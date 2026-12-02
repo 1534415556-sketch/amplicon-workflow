@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/1534415556-sketch/estuary-amplicon-workflow/actions/workflows/tests.yml"><img src="https://github.com/1534415556-sketch/estuary-amplicon-workflow/actions/workflows/tests.yml/badge.svg" alt="Workflow checks"></a>
+  <a href="https://github.com/1534415556-sketch/amplicon-workflow/actions/workflows/tests.yml"><img src="https://github.com/1534415556-sketch/amplicon-workflow/actions/workflows/tests.yml/badge.svg" alt="Workflow checks"></a>
   <a href="workflow/envs/controller.yaml"><img src="https://img.shields.io/badge/Snakemake-9.27.0-0f766e?style=flat-square" alt="Snakemake 9.27.0"></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/Platform-Linux-475569?style=flat-square" alt="Platform: Linux"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT"></a>
@@ -70,8 +70,8 @@ See the [configuration guide](config/README.md) for environment overrides and re
 Clone the workflow and create its controller environment:
 
 ```bash
-git clone https://github.com/1534415556-sketch/estuary-amplicon-workflow.git
-cd estuary-amplicon-workflow
+git clone https://github.com/1534415556-sketch/amplicon-workflow.git
+cd amplicon-workflow
 conda env create -n amplicon-controller --file workflow/envs/controller.yaml
 conda activate amplicon-controller
 ```
