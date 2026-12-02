@@ -1,0 +1,38 @@
+# Analysis inputs, caches and outputs
+/samples.tsv
+/resources/
+/software/
+**/databases/
+**/results/
+**/logs/
+**/scratch/
+**/sra/
+**/fastq_raw/
+**/.snakemake/
+**/.download.lock
+*.sra
+*.sralite
+*.fastq
+*.fastq.gz
+*.fq
+*.fq.gz
+*.log
+
+# Local settings and credentials
+/config/local/
+/profiles/site/
+/profiles/*.local/
+*.local.yaml
+*.local.yml
+.env
+.env.*
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+
+# Local development artifacts
+.DS_Store
+__pycache__/
+.pytest_cache/
+*.py[cod]

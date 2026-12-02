@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 1006" role="img" aria-labelledby="t d">
+<title id="t">Amplicon workflow rule graph</title>
+<desc id="d">Real Snakemake rulegraph from a completed synthetic single-end and paired-end workflow. Arrows point from producer to consumer.</desc>
+<defs><marker id="a" viewBox="0 0 9 9" refX="8" refY="4.5" markerWidth="6" markerHeight="6" orient="auto"><path d="M1 1 8 4.5 1 8Z" fill="#577086"/></marker></defs>
+<rect width="920" height="1006" fill="white"/>
+<g fill="none" stroke="#778ba0" stroke-width="1.4" marker-end="url(#a)">
+<path d="M460 645 C460 676.5 369.5 676.5 369.5 708 C369.5 749 391.5 749 391.5 790 C391.5 831 369.5 831 369.5 872 C369.5 902.5 460 902.5 460 933"><title>summarize_qc → all</title></path>
+<path d="M504 891 C504 912 460 912 460 933"><title>summarize_analysis → all</title></path>
+<path d="M235 645 C235 676.5 325.5 676.5 325.5 708 C325.5 749 347.5 749 347.5 790 C347.5 831 325.5 831 325.5 872 C325.5 902.5 460 902.5 460 933"><title>multiqc → all</title></path>
+<path d="M416 563 C416 584 460 584 460 605"><title>decide_run → summarize_qc</title></path>
+<path d="M460 71 C460 102.5 347.5 102.5 347.5 134 C347.5 164.5 460 164.5 460 195"><title>retrieve_sra → validate_fastq</title></path>
+<path d="M482 153 C482 174 460 174 460 195"><title>convert_fastq → validate_fastq</title></path>
+<path d="M460 71 C460 92 482 92 482 113"><title>retrieve_sra → convert_fastq</title></path>
+<path d="M526 809 C526 830 504 830 504 851"><title>collect_project → summarize_analysis</title></path>
+<path d="M416 563 C416 594.5 100.5 594.5 100.5 626 C100.5 667 281.5 667 281.5 708 C281.5 749 303.5 749 303.5 790 C303.5 820.5 504 820.5 504 851"><title>decide_run → summarize_analysis</title></path>
+<path d="M685 71 C685 102.5 616.5 102.5 616.5 134 C616.5 175 594.5 175 594.5 216 C594.5 257 616.5 257 616.5 298 C616.5 339 707 339 707 380 C707 421 572.5 421 572.5 462 C572.5 503 550.5 503 550.5 544 C550.5 574.5 685 574.5 685 605"><title>samba_assets → plan_project</title></path>
+<path d="M416 563 C416 584 685 584 685 605"><title>decide_run → plan_project</title></path>
+<path d="M416 563 C416 584 235 584 235 605"><title>decide_run → multiqc</title></path>
+<path d="M438 481 C438 502 416 502 416 523"><title>decide_file → decide_run</title></path>
+<path d="M460 235 C460 266.5 347.5 266.5 347.5 298 C347.5 339 169 339 169 380 C169 421 303.5 421 303.5 462 C303.5 492.5 416 492.5 416 523"><title>validate_fastq → decide_run</title></path>
+<path d="M460 235 C460 256 482 256 482 277"><title>validate_fastq → fastqc</title></path>
+<path d="M685 645 C685 676.5 413.5 676.5 413.5 708 C413.5 738.5 526 738.5 526 769"><title>plan_project → collect_project</title></path>
+<path d="M548 727 C548 748 526 748 526 769"><title>samba_analysis → collect_project</title></path>
+<path d="M685 645 C685 666 548 666 548 687"><title>plan_project → samba_analysis</title></path>
+<path d="M685 71 C685 102.5 660.5 102.5 660.5 134 C660.5 175 638.5 175 638.5 216 C638.5 257 660.5 257 660.5 298 C660.5 339 751 339 751 380 C751 421 616.5 421 616.5 462 C616.5 503 594.5 503 594.5 544 C594.5 585 819.5 585 819.5 626 C819.5 656.5 548 656.5 548 687"><title>samba_assets → samba_analysis</title></path>
+<path d="M528.5 399 C528.5 420 438 420 438 441"><title>pimento_std → decide_file</title></path>
+<path d="M482 317 C482 348.5 663 348.5 663 380 C663 410.5 438 410.5 438 441"><title>fastqc → decide_file</title></path>
+<path d="M303.5 399 C303.5 420 438 420 438 441"><title>pimento_atp → decide_file</title></path>
+<path d="M482 317 C482 338 528.5 338 528.5 359"><title>fastqc → pimento_std</title></path>
+<path d="M235 71 C235 102.5 303.5 102.5 303.5 134 C303.5 175 325.5 175 325.5 216 C325.5 257 303.5 257 303.5 298 C303.5 328.5 528.5 328.5 528.5 359"><title>pimento_version → pimento_std</title></path>
+<path d="M482 317 C482 338 303.5 338 303.5 359"><title>fastqc → pimento_atp</title></path>
+<path d="M235 71 C235 102.5 259.5 102.5 259.5 134 C259.5 175 281.5 175 281.5 216 C281.5 257 259.5 257 259.5 298 C259.5 328.5 303.5 328.5 303.5 359"><title>pimento_version → pimento_atp</title></path>
+</g><g font-family="monospace" font-size="15" fill="#162c42" text-anchor="middle">
+<rect x="359" y="935" width="202" height="38" rx="8" fill="#eef4fb" stroke="#6b8db7"/>
+<text x="460" y="959">all</text>
+<rect x="359" y="607" width="202" height="38" rx="8" fill="#eef4fb" stroke="#6b8db7"/>
+<text x="460" y="631">summarize_qc</text>
+<rect x="381" y="279" width="202" height="38" rx="8" fill="#e8f6f3" stroke="#5b9d94"/>
+<text x="482" y="303">fastqc</text>
+<rect x="425" y="771" width="202" height="38" rx="8" fill="#eee9f8" stroke="#8065b0"/>
+<text x="526" y="795">collect_project</text>
+<rect x="447" y="689" width="202" height="38" rx="8" fill="#eee9f8" stroke="#8065b0"/>
+<text x="548" y="713">samba_analysis</text>
+<rect x="337" y="443" width="202" height="38" rx="8" fill="#e8f6f3" stroke="#5b9d94"/>
+<text x="438" y="467">decide_file</text>
+<rect x="427.5" y="361" width="202" height="38" rx="8" fill="#e8f6f3" stroke="#5b9d94"/>
+<text x="528.5" y="385">pimento_std</text>
+<rect x="134" y="33" width="202" height="38" rx="8" fill="#e8f6f3" stroke="#5b9d94"/>
+<text x="235" y="57">pimento_version</text>
+<rect x="202.5" y="361" width="202" height="38" rx="8" fill="#e8f6f3" stroke="#5b9d94"/>
+<text x="303.5" y="385">pimento_atp</text>
+<rect x="359" y="197" width="202" height="38" rx="8" fill="#eef4fb" stroke="#6b8db7"/>
+<text x="460" y="221">validate_fastq</text>
+<rect x="359" y="33" width="202" height="38" rx="8" fill="#eef4fb" stroke="#6b8db7"/>
+<text x="460" y="57">retrieve_sra</text>
+<rect x="381" y="115" width="202" height="38" rx="8" fill="#eef4fb" stroke="#6b8db7"/>
+<text x="482" y="139">convert_fastq</text>
+<rect x="403" y="853" width="202" height="38" rx="8" fill="#eef4fb" stroke="#6b8db7"/>
+<text x="504" y="877">summarize_analysis</text>
+<rect x="584" y="607" width="202" height="38" rx="8" fill="#eee9f8" stroke="#8065b0"/>
+<text x="685" y="631">plan_project</text>
+<rect x="584" y="33" width="202" height="38" rx="8" fill="#eee9f8" stroke="#8065b0"/>
+<text x="685" y="57">samba_assets</text>
+<rect x="134" y="607" width="202" height="38" rx="8" fill="#eef4fb" stroke="#6b8db7"/>
+<text x="235" y="631">multiqc</text>
+<rect x="315" y="525" width="202" height="38" rx="8" fill="#e8f6f3" stroke="#5b9d94"/>
+<text x="416" y="549">decide_run</text>
+</g>
+</svg>

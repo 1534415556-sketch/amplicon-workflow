@@ -1,0 +1,10 @@
+cores: 16
+keep-going: true
+rerun-incomplete: true
+latency-wait: 15
+resources:
+  download_slots: 2
+  conversion_slots: 2
+  fastqc_slots: 2
+  pimento_slots: 1
+  samba_slots: 1

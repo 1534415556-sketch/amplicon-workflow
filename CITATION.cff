@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: Cite this software using this metadata and identify the Git commit used in your analysis.
+type: software
+title: estuary-amplicon-workflow
+authors:
+  - family-names: Zhang
+    given-names: Wenru
+license: MIT
+keywords:
+  - amplicon sequencing
+  - 16S rRNA
+  - Snakemake
+  - reproducibility
+abstract: >-
+  A Snakemake workflow for SRA retrieval, FASTQ validation, adapter and primer
+  screening, and study-level taxonomic profiling of public 16S rRNA gene
+  amplicon datasets.

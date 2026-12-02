@@ -1,0 +1,52 @@
+"""Public 16S amplicon retrieval, screening and study-level analysis."""
+
+import sys
+from pathlib import Path
+
+from snakemake.utils import min_version, validate
+
+min_version("9.27.0")
+configfile: str(Path(workflow.basedir).parent / "config" / "config.yaml")
+
+sys.path.insert(0, str(Path(workflow.basedir) / "scripts"))
+from common import read_json
+from inputs import load_samples
+
+validate(config, workflow.source_path("schemas/config.schema.yaml"))
+SAMPLES, PROJECTS = load_samples(config["samples"], workflow.source_path("schemas/samples.schema.yaml"))
+ROOT = Path(config["output_dir"])
+
+
+include: "rules/common.smk"
+
+
+QC_REPORTS = [
+    "run_status.tsv", "download_failures.tsv", "fastqc_failures.tsv", "pimento_failures.tsv",
+    "manual_review_runs.tsv", "fastq_ready_auto.tsv", "pimento_auto_candidates.tsv",
+]
+ANALYSIS_REPORTS = [
+    "samba_failures.tsv", "failures.tsv", "samba_projects.tsv",
+    "samba_sample_losses.tsv", "samba_accessions.tsv",
+]
+
+
+rule all:
+    input:
+        *expand(path("reports/{name}"), name=QC_REPORTS + ANALYSIS_REPORTS),
+        path("reports/multiqc/status.json"),
+
+
+wildcard_constraints:
+    run=r"[SED]RR[0-9]+",
+    project=r"PRJ(?:NA|EB|DB)[0-9]+",
+    role=r"SE|R1|R2|ORPHAN",
+    layout=r"SE|PE",
+    signature=r"[a-f0-9]{64}",
+
+
+include: "rules/download.smk"
+include: "rules/fastqc.smk"
+include: "rules/pimento.smk"
+include: "rules/qc.smk"
+include: "rules/samba.smk"
+include: "rules/report.smk"

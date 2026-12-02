@@ -1,0 +1,17 @@
+samples: config/samples.example.tsv
+output_dir: results
+
+download:
+  min_free_gib: 10
+  legacy_root: ""
+  allow_legacy_missing: false
+  max_size: u
+
+samba:
+  source: resources/saMBA-pipeline
+  reference: resources/silva_nr99_v138.2_toGenus_trainset.fa.gz
+  reference_sha256: ""
+  reference_md5: 1764e2a36b4500ccb1c7d5261948a414
+  commit: 1105daf66e56e2b2e85f79d25231d470c6a5cf48
+
+environments: {}

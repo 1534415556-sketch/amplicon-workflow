@@ -1,0 +1,10 @@
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - python=3.11
+  - pip
+  - seqkit=2.10.1
+  - pip:
+      - mi-pimento==1.0.3

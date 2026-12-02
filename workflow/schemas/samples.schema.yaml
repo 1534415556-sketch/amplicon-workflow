@@ -1,0 +1,7 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+type: object
+required: [run_accession, bioproject]
+properties:
+  run_accession: {type: string, pattern: '^[SED]RR[0-9]+$'}
+  bioproject: {type: string, pattern: '^PRJ(NA|EB|DB)[0-9]+$'}
+  library_layout: {enum: ["", PAIRED, SINGLE]}

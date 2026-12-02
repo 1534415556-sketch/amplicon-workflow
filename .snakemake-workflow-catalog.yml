@@ -1,0 +1,9 @@
+usage:
+  mandatory-flags:
+    desc: Supply a run TSV, a fixed saMBA Git checkout, and the SILVA 138.2 training reference in the configuration.
+    flags: --configfile config/site.local.yaml
+  software-stack-deployment:
+    conda: true
+    apptainer: false
+    apptainer+conda: false
+    report: false
