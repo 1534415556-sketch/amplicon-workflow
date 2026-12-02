@@ -1,69 +1,288 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 1006" role="img" aria-labelledby="t d">
-<title id="t">Amplicon workflow rule graph</title>
-<desc id="d">Real Snakemake rulegraph from a completed synthetic single-end and paired-end workflow. Arrows point from producer to consumer.</desc>
-<defs><marker id="a" viewBox="0 0 9 9" refX="8" refY="4.5" markerWidth="6" markerHeight="6" orient="auto"><path d="M1 1 8 4.5 1 8Z" fill="#577086"/></marker></defs>
-<rect width="920" height="1006" fill="white"/>
-<g fill="none" stroke="#778ba0" stroke-width="1.4" marker-end="url(#a)">
-<path d="M460 645 C460 676.5 369.5 676.5 369.5 708 C369.5 749 391.5 749 391.5 790 C391.5 831 369.5 831 369.5 872 C369.5 902.5 460 902.5 460 933"><title>summarize_qc → all</title></path>
-<path d="M504 891 C504 912 460 912 460 933"><title>summarize_analysis → all</title></path>
-<path d="M235 645 C235 676.5 325.5 676.5 325.5 708 C325.5 749 347.5 749 347.5 790 C347.5 831 325.5 831 325.5 872 C325.5 902.5 460 902.5 460 933"><title>multiqc → all</title></path>
-<path d="M416 563 C416 584 460 584 460 605"><title>decide_run → summarize_qc</title></path>
-<path d="M460 71 C460 102.5 347.5 102.5 347.5 134 C347.5 164.5 460 164.5 460 195"><title>retrieve_sra → validate_fastq</title></path>
-<path d="M482 153 C482 174 460 174 460 195"><title>convert_fastq → validate_fastq</title></path>
-<path d="M460 71 C460 92 482 92 482 113"><title>retrieve_sra → convert_fastq</title></path>
-<path d="M526 809 C526 830 504 830 504 851"><title>collect_project → summarize_analysis</title></path>
-<path d="M416 563 C416 594.5 100.5 594.5 100.5 626 C100.5 667 281.5 667 281.5 708 C281.5 749 303.5 749 303.5 790 C303.5 820.5 504 820.5 504 851"><title>decide_run → summarize_analysis</title></path>
-<path d="M685 71 C685 102.5 616.5 102.5 616.5 134 C616.5 175 594.5 175 594.5 216 C594.5 257 616.5 257 616.5 298 C616.5 339 707 339 707 380 C707 421 572.5 421 572.5 462 C572.5 503 550.5 503 550.5 544 C550.5 574.5 685 574.5 685 605"><title>samba_assets → plan_project</title></path>
-<path d="M416 563 C416 584 685 584 685 605"><title>decide_run → plan_project</title></path>
-<path d="M416 563 C416 584 235 584 235 605"><title>decide_run → multiqc</title></path>
-<path d="M438 481 C438 502 416 502 416 523"><title>decide_file → decide_run</title></path>
-<path d="M460 235 C460 266.5 347.5 266.5 347.5 298 C347.5 339 169 339 169 380 C169 421 303.5 421 303.5 462 C303.5 492.5 416 492.5 416 523"><title>validate_fastq → decide_run</title></path>
-<path d="M460 235 C460 256 482 256 482 277"><title>validate_fastq → fastqc</title></path>
-<path d="M685 645 C685 676.5 413.5 676.5 413.5 708 C413.5 738.5 526 738.5 526 769"><title>plan_project → collect_project</title></path>
-<path d="M548 727 C548 748 526 748 526 769"><title>samba_analysis → collect_project</title></path>
-<path d="M685 645 C685 666 548 666 548 687"><title>plan_project → samba_analysis</title></path>
-<path d="M685 71 C685 102.5 660.5 102.5 660.5 134 C660.5 175 638.5 175 638.5 216 C638.5 257 660.5 257 660.5 298 C660.5 339 751 339 751 380 C751 421 616.5 421 616.5 462 C616.5 503 594.5 503 594.5 544 C594.5 585 819.5 585 819.5 626 C819.5 656.5 548 656.5 548 687"><title>samba_assets → samba_analysis</title></path>
-<path d="M528.5 399 C528.5 420 438 420 438 441"><title>pimento_std → decide_file</title></path>
-<path d="M482 317 C482 348.5 663 348.5 663 380 C663 410.5 438 410.5 438 441"><title>fastqc → decide_file</title></path>
-<path d="M303.5 399 C303.5 420 438 420 438 441"><title>pimento_atp → decide_file</title></path>
-<path d="M482 317 C482 338 528.5 338 528.5 359"><title>fastqc → pimento_std</title></path>
-<path d="M235 71 C235 102.5 303.5 102.5 303.5 134 C303.5 175 325.5 175 325.5 216 C325.5 257 303.5 257 303.5 298 C303.5 328.5 528.5 328.5 528.5 359"><title>pimento_version → pimento_std</title></path>
-<path d="M482 317 C482 338 303.5 338 303.5 359"><title>fastqc → pimento_atp</title></path>
-<path d="M235 71 C235 102.5 259.5 102.5 259.5 134 C259.5 175 281.5 175 281.5 216 C281.5 257 259.5 257 259.5 298 C259.5 328.5 303.5 328.5 303.5 359"><title>pimento_version → pimento_atp</title></path>
-</g><g font-family="monospace" font-size="15" fill="#162c42" text-anchor="middle">
-<rect x="359" y="935" width="202" height="38" rx="8" fill="#eef4fb" stroke="#6b8db7"/>
-<text x="460" y="959">all</text>
-<rect x="359" y="607" width="202" height="38" rx="8" fill="#eef4fb" stroke="#6b8db7"/>
-<text x="460" y="631">summarize_qc</text>
-<rect x="381" y="279" width="202" height="38" rx="8" fill="#e8f6f3" stroke="#5b9d94"/>
-<text x="482" y="303">fastqc</text>
-<rect x="425" y="771" width="202" height="38" rx="8" fill="#eee9f8" stroke="#8065b0"/>
-<text x="526" y="795">collect_project</text>
-<rect x="447" y="689" width="202" height="38" rx="8" fill="#eee9f8" stroke="#8065b0"/>
-<text x="548" y="713">samba_analysis</text>
-<rect x="337" y="443" width="202" height="38" rx="8" fill="#e8f6f3" stroke="#5b9d94"/>
-<text x="438" y="467">decide_file</text>
-<rect x="427.5" y="361" width="202" height="38" rx="8" fill="#e8f6f3" stroke="#5b9d94"/>
-<text x="528.5" y="385">pimento_std</text>
-<rect x="134" y="33" width="202" height="38" rx="8" fill="#e8f6f3" stroke="#5b9d94"/>
-<text x="235" y="57">pimento_version</text>
-<rect x="202.5" y="361" width="202" height="38" rx="8" fill="#e8f6f3" stroke="#5b9d94"/>
-<text x="303.5" y="385">pimento_atp</text>
-<rect x="359" y="197" width="202" height="38" rx="8" fill="#eef4fb" stroke="#6b8db7"/>
-<text x="460" y="221">validate_fastq</text>
-<rect x="359" y="33" width="202" height="38" rx="8" fill="#eef4fb" stroke="#6b8db7"/>
-<text x="460" y="57">retrieve_sra</text>
-<rect x="381" y="115" width="202" height="38" rx="8" fill="#eef4fb" stroke="#6b8db7"/>
-<text x="482" y="139">convert_fastq</text>
-<rect x="403" y="853" width="202" height="38" rx="8" fill="#eef4fb" stroke="#6b8db7"/>
-<text x="504" y="877">summarize_analysis</text>
-<rect x="584" y="607" width="202" height="38" rx="8" fill="#eee9f8" stroke="#8065b0"/>
-<text x="685" y="631">plan_project</text>
-<rect x="584" y="33" width="202" height="38" rx="8" fill="#eee9f8" stroke="#8065b0"/>
-<text x="685" y="57">samba_assets</text>
-<rect x="134" y="607" width="202" height="38" rx="8" fill="#eef4fb" stroke="#6b8db7"/>
-<text x="235" y="631">multiqc</text>
-<rect x="315" y="525" width="202" height="38" rx="8" fill="#e8f6f3" stroke="#5b9d94"/>
-<text x="416" y="549">decide_run</text>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (20260303.0454)
+ -->
+<!-- Title: snakemake_dag Pages: 1 -->
+<svg role="img" width="613pt" height="676pt"
+ viewBox="0.00 0.00 613.00 676.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(17.28 658.28)">
+<title>Amplicon workflow: native Snakemake rule graph</title>
+<polygon fill="#ffffff" stroke="none" points="-17.28,17.28 -17.28,-658.28 595.88,-658.28 595.88,17.28 -17.28,17.28"/>
+<!-- 1&#45;&gt;0 -->
+<g id="edge1" class="edge">
+<title>1&#45;&gt;0</title>
+<path fill="none" stroke="#90a4ac" stroke-width="1.05" d="M424.86,-109.65C408.99,-91.23 383.85,-62.03 366.41,-41.77"/>
+<polygon fill="#90a4ac" stroke="#90a4ac" stroke-width="1.05" points="368.06,-40.58 362.74,-37.51 364.99,-43.23 368.06,-40.58"/>
+</g>
+<!-- 2&#45;&gt;9 -->
+<g id="edge14" class="edge">
+<title>2&#45;&gt;9</title>
+<path fill="none" stroke="#90a4ac" stroke-width="1.05" d="M274.46,-494.84C267.24,-485.57 259.8,-476 259.8,-476 259.8,-476 259.8,-440 259.8,-440 259.8,-440 272.8,-330 272.8,-330 272.8,-330 275.61,-324.39 279,-317.6"/>
+<polygon fill="#90a4ac" stroke="#90a4ac" stroke-width="1.05" points="280.73,-318.67 281.51,-312.58 277.1,-316.86 280.73,-318.67"/>
+</g>
+<!-- 2&#45;&gt;10 -->
+<g id="edge15" class="edge">
+<title>2&#45;&gt;10</title>
+<path fill="none" stroke="#90a4ac" stroke-width="1.05" d="M307.12,-494.65C311.96,-490.3 317.21,-485.58 322.26,-481.04"/>
+<polygon fill="#90a4ac" stroke="#90a4ac" stroke-width="1.05" points="323.5,-482.66 326.46,-477.27 320.79,-479.64 323.5,-482.66"/>
+</g>
+<!-- 3&#45;&gt;2 -->
+<g id="edge6" class="edge">
+<title>3&#45;&gt;2</title>
+<path fill="none" stroke="#90a4ac" stroke-width="1.05" d="M274.93,-604.84C267.98,-595.57 260.8,-586 260.8,-586 260.8,-586 260.8,-550 260.8,-550 260.8,-550 265.36,-543.92 270.73,-536.76"/>
+<polygon fill="#90a4ac" stroke="#90a4ac" stroke-width="1.05" points="272.12,-538.29 273.98,-532.43 268.88,-535.85 272.12,-538.29"/>
+</g>
+<!-- 3&#45;&gt;4 -->
+<g id="edge7" class="edge">
+<title>3&#45;&gt;4</title>
+<path fill="none" stroke="#90a4ac" stroke-width="1.05" d="M303.19,-604.65C306.88,-600.49 310.87,-595.98 314.74,-591.62"/>
+<polygon fill="#90a4ac" stroke="#90a4ac" stroke-width="1.05" points="316.15,-593.09 318.48,-587.4 313.11,-590.39 316.15,-593.09"/>
+</g>
+<!-- 4&#45;&gt;2 -->
+<g id="edge5" class="edge">
+<title>4&#45;&gt;2</title>
+<path fill="none" stroke="#90a4ac" stroke-width="1.05" d="M319.41,-549.65C315.72,-545.49 311.73,-540.98 307.86,-536.62"/>
+<polygon fill="#90a4ac" stroke="#90a4ac" stroke-width="1.05" points="309.49,-535.39 304.12,-532.4 306.45,-538.09 309.49,-535.39"/>
+</g>
+<!-- 5&#45;&gt;0 -->
+<g id="edge2" class="edge">
+<title>5&#45;&gt;0</title>
+<path fill="none" stroke="#90a4ac" stroke-width="1.05" d="M284.51,-54.5C292.6,-49.89 301.42,-44.86 309.81,-40.08"/>
+<polygon fill="#90a4ac" stroke="#90a4ac" stroke-width="1.05" points="310.71,-41.91 314.74,-37.27 308.7,-38.38 310.71,-41.91"/>
+</g>
+<!-- 6&#45;&gt;11 -->
+<g id="edge17" class="edge">
+<title>6&#45;&gt;11</title>
+<path fill="none" stroke="#90a4ac" stroke-width="1.05" d="M155.87,-219.65C153.89,-201.78 150.77,-173.77 148.53,-153.61"/>
+<polygon fill="#90a4ac" stroke="#90a4ac" stroke-width="1.05" points="150.56,-153.43 147.9,-147.89 146.52,-153.88 150.56,-153.43"/>
+</g>
+<!-- 6&#45;&gt;12 -->
+<g id="edge19" class="edge">
+<title>6&#45;&gt;12</title>
+<path fill="none" stroke="#90a4ac" stroke-width="1.05" d="M127.09,-219.5C119,-214.89 110.18,-209.86 101.79,-205.08"/>
+<polygon fill="#90a4ac" stroke="#90a4ac" stroke-width="1.05" points="102.9,-203.38 96.86,-202.27 100.89,-206.91 102.9,-203.38"/>
+</g>
+<!-- 7&#45;&gt;6 -->
+<g id="edge11" class="edge">
+<title>7&#45;&gt;6</title>
+<path fill="none" stroke="#bac5ca" stroke-width="0.85" stroke-dasharray="5,2" d="M132.92,-274.65C135.76,-270.58 138.82,-266.18 141.8,-261.91"/>
+<polygon fill="#bac5ca" stroke="#bac5ca" stroke-width="0.85" points="143.39,-263.18 145.05,-257.27 140.06,-260.86 143.39,-263.18"/>
+</g>
+<!-- 7&#45;&gt;12 -->
+<g id="edge18" class="edge">
+<title>7&#45;&gt;12</title>
+<path fill="none" stroke="#bac5ca" stroke-width="0.85" stroke-dasharray="5,2" d="M101.74,-274.84C91.43,-265.57 80.8,-256 80.8,-256 80.8,-256 74.83,-229.15 70.19,-208.24"/>
+<polygon fill="#bac5ca" stroke="#bac5ca" stroke-width="0.85" points="72.19,-207.91 68.95,-202.69 68.23,-208.79 72.19,-207.91"/>
+</g>
+<!-- 8&#45;&gt;0 -->
+<g id="edge3" class="edge">
+<title>8&#45;&gt;0</title>
+<path fill="none" stroke="#90a4ac" stroke-width="1.05" d="M346.8,-164.56C346.8,-135.39 346.8,-76.65 346.8,-43.4"/>
+<polygon fill="#90a4ac" stroke="#90a4ac" stroke-width="1.05" points="348.83,-43.71 346.8,-37.91 344.77,-43.71 348.83,-43.71"/>
+</g>
+<!-- 9&#45;&gt;1 -->
+<g id="edge4" class="edge">
+<title>9&#45;&gt;1</title>
+<path fill="none" stroke="#90a4ac" stroke-width="1.05" d="M315.56,-274.67C353.28,-248.27 420.8,-201 420.8,-201 420.8,-201 427.82,-174.38 433.33,-153.52"/>
+<polygon fill="#90a4ac" stroke="#90a4ac" stroke-width="1.05" points="435.28,-154.09 434.8,-147.97 431.35,-153.06 435.28,-154.09"/>
+</g>
+<!-- 9&#45;&gt;5 -->
+<g id="edge8" class="edge">
+<title>9&#45;&gt;5</title>
+<path fill="none" stroke="#90a4ac" stroke-width="1.05" d="M287.41,-274.88C282.2,-248.52 272.8,-201 272.8,-201 272.8,-201 262.96,-135.24 257.44,-98.36"/>
+<polygon fill="#90a4ac" stroke="#90a4ac" stroke-width="1.05" points="259.5,-98.4 256.64,-92.96 255.49,-99 259.5,-98.4"/>
+</g>
+<!-- 9&#45;&gt;6 -->
+<g id="edge10" class="edge">
+<title>9&#45;&gt;6</title>
+<path fill="none" stroke="#90a4ac" stroke-width="1.05" d="M246.88,-274.5C234.51,-269.57 220.96,-264.17 208.24,-259.1"/>
+<polygon fill="#90a4ac" stroke="#90a4ac" stroke-width="1.05" points="209.29,-257.33 203.15,-257.07 207.78,-261.1 209.29,-257.33"/>
+</g>
+<!-- 9&#45;&gt;8 -->
+<g id="edge12" class="edge">
+<title>9&#45;&gt;8</title>
+<path fill="none" stroke="#90a4ac" stroke-width="1.05" d="M299.8,-274.65C309.19,-256.54 323.97,-228.02 334.45,-207.82"/>
+<polygon fill="#90a4ac" stroke="#90a4ac" stroke-width="1.05" points="336.23,-208.8 337.09,-202.72 332.62,-206.93 336.23,-208.8"/>
+</g>
+<!-- 10&#45;&gt;13 -->
+<g id="edge21" class="edge">
+<title>10&#45;&gt;13</title>
+<path fill="none" stroke="#90a4ac" stroke-width="1.05" d="M320.27,-439.63C306.2,-430.43 291.8,-421 291.8,-421 291.8,-421 291.8,-385 291.8,-385 291.8,-385 302.44,-378.04 314.35,-370.24"/>
+<polygon fill="#90a4ac" stroke="#90a4ac" stroke-width="1.05" points="315.2,-372.11 318.94,-367.24 312.97,-368.72 315.2,-372.11"/>
+</g>
+<!-- 10&#45;&gt;14 -->
+<g id="edge24" class="edge">
+<title>10&#45;&gt;14</title>
+<path fill="none" stroke="#90a4ac" stroke-width="1.05" d="M353.02,-439.65C354.35,-435.95 355.77,-431.98 357.17,-428.08"/>
+<polygon fill="#90a4ac" stroke="#90a4ac" stroke-width="1.05" points="359.05,-428.85 359.09,-422.71 355.23,-427.48 359.05,-428.85"/>
+</g>
+<!-- 10&#45;&gt;16 -->
+<g id="edge26" class="edge">
+<title>10&#45;&gt;16</title>
+<path fill="none" stroke="#90a4ac" stroke-width="1.05" d="M401.94,-439.5C417.91,-434.43 435.44,-428.87 451.79,-423.68"/>
+<polygon fill="#90a4ac" stroke="#90a4ac" stroke-width="1.05" points="452.28,-425.65 457.2,-421.96 451.06,-421.78 452.28,-425.65"/>
+</g>
+<!-- 11&#45;&gt;5 -->
+<g id="edge9" class="edge">
+<title>11&#45;&gt;5</title>
+<path fill="none" stroke="#90a4ac" stroke-width="1.05" d="M181.46,-109.5C191.14,-104.75 201.71,-99.56 211.7,-94.66"/>
+<polygon fill="#90a4ac" stroke="#90a4ac" stroke-width="1.05" points="212.44,-96.56 216.75,-92.18 210.65,-92.92 212.44,-96.56"/>
+</g>
+<!-- 12&#45;&gt;11 -->
+<g id="edge16" class="edge">
+<title>12&#45;&gt;11</title>
+<path fill="none" stroke="#90a4ac" stroke-width="1.05" d="M91.32,-164.65C98.32,-160.07 105.94,-155.08 113.21,-150.32"/>
+<polygon fill="#90a4ac" stroke="#90a4ac" stroke-width="1.05" points="114.15,-152.14 117.89,-147.26 111.92,-148.74 114.15,-152.14"/>
+</g>
+<!-- 13&#45;&gt;9 -->
+<g id="edge13" class="edge">
+<title>13&#45;&gt;9</title>
+<path fill="none" stroke="#90a4ac" stroke-width="1.05" d="M328.46,-329.65C323.87,-325.3 318.89,-320.58 314.09,-316.04"/>
+<polygon fill="#90a4ac" stroke="#90a4ac" stroke-width="1.05" points="315.75,-314.82 310.14,-312.3 312.96,-317.77 315.75,-314.82"/>
+</g>
+<!-- 14&#45;&gt;13 -->
+<g id="edge22" class="edge">
+<title>14&#45;&gt;13</title>
+<path fill="none" stroke="#90a4ac" stroke-width="1.05" d="M359.58,-384.65C358.25,-380.95 356.83,-376.98 355.43,-373.08"/>
+<polygon fill="#90a4ac" stroke="#90a4ac" stroke-width="1.05" points="357.37,-372.48 353.51,-367.71 353.55,-373.85 357.37,-372.48"/>
+</g>
+<!-- 15&#45;&gt;14 -->
+<g id="edge23" class="edge">
+<title>15&#45;&gt;14</title>
+<path fill="none" stroke="#bac5ca" stroke-width="0.85" stroke-dasharray="5,2" d="M462.92,-439.5C449.19,-434.48 434.11,-428.97 420.03,-423.82"/>
+<polygon fill="#bac5ca" stroke="#bac5ca" stroke-width="0.85" points="420.98,-422.01 414.84,-421.92 419.59,-425.82 420.98,-422.01"/>
+</g>
+<!-- 15&#45;&gt;16 -->
+<g id="edge25" class="edge">
+<title>15&#45;&gt;16</title>
+<path fill="none" stroke="#bac5ca" stroke-width="0.85" stroke-dasharray="5,2" d="M511.78,-439.65C511.99,-435.95 512.22,-431.98 512.44,-428.08"/>
+<polygon fill="#bac5ca" stroke="#bac5ca" stroke-width="0.85" points="514.45,-428.4 512.75,-422.5 510.4,-428.17 514.45,-428.4"/>
+</g>
+<!-- 16&#45;&gt;13 -->
+<g id="edge20" class="edge">
+<title>16&#45;&gt;13</title>
+<path fill="none" stroke="#90a4ac" stroke-width="1.05" d="M458.66,-384.5C442.69,-379.43 425.16,-373.87 408.81,-368.68"/>
+<polygon fill="#90a4ac" stroke="#90a4ac" stroke-width="1.05" points="409.54,-366.78 403.4,-366.96 408.32,-370.65 409.54,-366.78"/>
+</g>
+<!-- 0 -->
+<g id="node1" class="node">
+<title>0</title>
+<path fill="#f3f5f7" stroke="#82949e" stroke-width="1.05" d="M401.32,-36C401.32,-36 292.28,-36 292.28,-36 286.28,-36 280.28,-30 280.28,-24 280.28,-24 280.28,-12 280.28,-12 280.28,-6 286.28,0 292.28,0 292.28,0 401.32,0 401.32,0 407.32,0 413.32,-6 413.32,-12 413.32,-12 413.32,-24 413.32,-24 413.32,-30 407.32,-36 401.32,-36"/>
+<text xml:space="preserve" text-anchor="start" x="291.8" y="-18.7" font-family="Arial" font-weight="bold" font-size="12.00" fill="#18313c">Workflow complete</text>
+<text xml:space="preserve" text-anchor="start" x="338.7" y="-9.4" font-family="Courier New" font-size="9.00" fill="#516873">all</text>
+</g>
+<!-- 1 -->
+<g id="node2" class="node">
+<title>1</title>
+<path fill="#f3f5f7" stroke="#82949e" stroke-width="1.05" d="M492.6,-146C492.6,-146 387,-146 387,-146 381,-146 375,-140 375,-134 375,-134 375,-122 375,-122 375,-116 381,-110 387,-110 387,-110 492.6,-110 492.6,-110 498.6,-110 504.6,-116 504.6,-122 504.6,-122 504.6,-134 504.6,-134 504.6,-140 498.6,-146 492.6,-146"/>
+<text xml:space="preserve" text-anchor="start" x="408.46" y="-128.7" font-family="Arial" font-weight="bold" font-size="12.00" fill="#18313c">QC reports</text>
+<text xml:space="preserve" text-anchor="start" x="407.39" y="-119.4" font-family="Courier New" font-size="9.00" fill="#516873">summarize_qc</text>
+</g>
+<!-- 2 -->
+<g id="node3" class="node">
+<title>2</title>
+<path fill="#edf6fc" stroke="#3682ae" stroke-width="1.05" d="M353.34,-531C353.34,-531 222.26,-531 222.26,-531 216.26,-531 210.26,-525 210.26,-519 210.26,-519 210.26,-507 210.26,-507 210.26,-501 216.26,-495 222.26,-495 222.26,-495 353.34,-495 353.34,-495 359.34,-495 365.34,-501 365.34,-507 365.34,-507 365.34,-519 365.34,-519 365.34,-525 359.34,-531 353.34,-531"/>
+<text xml:space="preserve" text-anchor="start" x="221.78" y="-513.7" font-family="Arial" font-weight="bold" font-size="12.00" fill="#18313c">Validate reads &amp; layout</text>
+<text xml:space="preserve" text-anchor="start" x="249.99" y="-504.4" font-family="Courier New" font-size="9.00" fill="#516873">validate_fastq</text>
+</g>
+<!-- 3 -->
+<g id="node4" class="node">
+<title>3</title>
+<path fill="#edf6fc" stroke="#3682ae" stroke-width="1.05" d="M340.6,-641C340.6,-641 235,-641 235,-641 229,-641 223,-635 223,-629 223,-629 223,-617 223,-617 223,-611 229,-605 235,-605 235,-605 340.6,-605 340.6,-605 346.6,-605 352.6,-611 352.6,-617 352.6,-617 352.6,-629 352.6,-629 352.6,-635 346.6,-641 340.6,-641"/>
+<text xml:space="preserve" text-anchor="start" x="249.78" y="-623.7" font-family="Arial" font-weight="bold" font-size="12.00" fill="#18313c">Retrieve SRA</text>
+<text xml:space="preserve" text-anchor="start" x="255.39" y="-614.4" font-family="Courier New" font-size="9.00" fill="#516873">retrieve_sra</text>
+</g>
+<!-- 4 -->
+<g id="node5" class="node">
+<title>4</title>
+<path fill="#edf6fc" stroke="#3682ae" stroke-width="1.05" d="M387.6,-586C387.6,-586 282,-586 282,-586 276,-586 270,-580 270,-574 270,-574 270,-562 270,-562 270,-556 276,-550 282,-550 282,-550 387.6,-550 387.6,-550 393.6,-550 399.6,-556 399.6,-562 399.6,-562 399.6,-574 399.6,-574 399.6,-580 393.6,-586 387.6,-586"/>
+<text xml:space="preserve" text-anchor="start" x="290.13" y="-568.7" font-family="Arial" font-weight="bold" font-size="12.00" fill="#18313c">Convert FASTQ</text>
+<text xml:space="preserve" text-anchor="start" x="299.69" y="-559.4" font-family="Courier New" font-size="9.00" fill="#516873">convert_fastq</text>
+</g>
+<!-- 5 -->
+<g id="node6" class="node">
+<title>5</title>
+<path fill="#f3f5f7" stroke="#82949e" stroke-width="1.05" d="M306.6,-91C306.6,-91 201,-91 201,-91 195,-91 189,-85 189,-79 189,-79 189,-67 189,-67 189,-61 195,-55 201,-55 201,-55 306.6,-55 306.6,-55 312.6,-55 318.6,-61 318.6,-67 318.6,-67 318.6,-79 318.6,-79 318.6,-85 312.6,-91 306.6,-91"/>
+<text xml:space="preserve" text-anchor="start" x="206.78" y="-73.7" font-family="Arial" font-weight="bold" font-size="12.00" fill="#18313c">Analysis reports</text>
+<text xml:space="preserve" text-anchor="start" x="205.19" y="-64.4" font-family="Courier New" font-size="9.00" fill="#516873">summarize_analysis</text>
+</g>
+<!-- 6 -->
+<g id="node7" class="node">
+<title>6</title>
+<path fill="#fff6e8" stroke="#b27c27" stroke-width="1.05" d="M213.66,-256C213.66,-256 101.94,-256 101.94,-256 95.94,-256 89.94,-250 89.94,-244 89.94,-244 89.94,-232 89.94,-232 89.94,-226 95.94,-220 101.94,-220 101.94,-220 213.66,-220 213.66,-220 219.66,-220 225.66,-226 225.66,-232 225.66,-232 225.66,-244 225.66,-244 225.66,-250 219.66,-256 213.66,-256"/>
+<text xml:space="preserve" text-anchor="start" x="101.46" y="-238.7" font-family="Arial" font-weight="bold" font-size="12.00" fill="#18313c">Plan project groups</text>
+<text xml:space="preserve" text-anchor="start" x="125.39" y="-229.4" font-family="Courier New" font-size="9.00" fill="#516873">plan_project</text>
+</g>
+<!-- 7 -->
+<g id="node8" class="node">
+<title>7</title>
+<path fill="#fff6e8" stroke="#b27c27" stroke-width="1.05" d="M175.34,-311C175.34,-311 66.26,-311 66.26,-311 60.26,-311 54.26,-305 54.26,-299 54.26,-299 54.26,-287 54.26,-287 54.26,-281 60.26,-275 66.26,-275 66.26,-275 175.34,-275 175.34,-275 181.34,-275 187.34,-281 187.34,-287 187.34,-287 187.34,-299 187.34,-299 187.34,-305 181.34,-311 175.34,-311"/>
+<text xml:space="preserve" text-anchor="start" x="65.78" y="-293.7" font-family="Arial" font-weight="bold" font-size="12.00" fill="#18313c">saMBA &amp; reference</text>
+<text xml:space="preserve" text-anchor="start" x="88.39" y="-284.4" font-family="Courier New" font-size="9.00" fill="#516873">samba_assets</text>
+</g>
+<!-- 8 -->
+<g id="node9" class="node">
+<title>8</title>
+<path fill="#f3f5f7" stroke="#82949e" stroke-width="1.05" d="M399.6,-201C399.6,-201 294,-201 294,-201 288,-201 282,-195 282,-189 282,-189 282,-177 282,-177 282,-171 288,-165 294,-165 294,-165 399.6,-165 399.6,-165 405.6,-165 411.6,-171 411.6,-177 411.6,-177 411.6,-189 411.6,-189 411.6,-195 405.6,-201 399.6,-201"/>
+<text xml:space="preserve" text-anchor="start" x="304.8" y="-183.7" font-family="Arial" font-weight="bold" font-size="12.00" fill="#18313c">MultiQC report</text>
+<text xml:space="preserve" text-anchor="start" x="327.9" y="-174.4" font-family="Courier New" font-size="9.00" fill="#516873">multiqc</text>
+</g>
+<!-- 9 -->
+<g id="node10" class="node">
+<title>9</title>
+<path fill="#eaf6f2" stroke="#278674" stroke-width="1.05" d="M343.6,-311C343.6,-311 238,-311 238,-311 232,-311 226,-305 226,-299 226,-299 226,-287 226,-287 226,-281 232,-275 238,-275 238,-275 343.6,-275 343.6,-275 349.6,-275 355.6,-281 355.6,-287 355.6,-287 355.6,-299 355.6,-299 355.6,-305 349.6,-311 343.6,-311"/>
+<text xml:space="preserve" text-anchor="start" x="242.46" y="-293.7" font-family="Arial" font-weight="bold" font-size="12.00" fill="#18313c">Run QC decision</text>
+<text xml:space="preserve" text-anchor="start" x="263.8" y="-284.4" font-family="Courier New" font-size="9.00" fill="#516873">decide_run</text>
+</g>
+<!-- 10 -->
+<g id="node11" class="node">
+<title>10</title>
+<path fill="#eaf6f2" stroke="#278674" stroke-width="1.05" d="M413.01,-476C413.01,-476 280.59,-476 280.59,-476 274.59,-476 268.59,-470 268.59,-464 268.59,-464 268.59,-452 268.59,-452 268.59,-446 274.59,-440 280.59,-440 280.59,-440 413.01,-440 413.01,-440 419.01,-440 425.01,-446 425.01,-452 425.01,-452 425.01,-464 425.01,-464 425.01,-470 419.01,-476 413.01,-476"/>
+<text xml:space="preserve" text-anchor="start" x="280.11" y="-458.7" font-family="Arial" font-weight="bold" font-size="12.00" fill="#18313c">Screen adapter content</text>
+<text xml:space="preserve" text-anchor="start" x="330.6" y="-449.4" font-family="Courier New" font-size="9.00" fill="#516873">fastqc</text>
+</g>
+<!-- 11 -->
+<g id="node12" class="node">
+<title>11</title>
+<path fill="#fff6e8" stroke="#b27c27" stroke-width="1.05" d="M213.99,-146C213.99,-146 77.61,-146 77.61,-146 71.61,-146 65.61,-140 65.61,-134 65.61,-134 65.61,-122 65.61,-122 65.61,-116 71.61,-110 77.61,-110 77.61,-110 213.99,-110 213.99,-110 219.99,-110 225.99,-116 225.99,-122 225.99,-122 225.99,-134 225.99,-134 225.99,-140 219.99,-146 213.99,-146"/>
+<text xml:space="preserve" text-anchor="start" x="77.13" y="-128.7" font-family="Arial" font-weight="bold" font-size="12.00" fill="#18313c">Collect group outcomes</text>
+<text xml:space="preserve" text-anchor="start" x="105.29" y="-119.4" font-family="Courier New" font-size="9.00" fill="#516873">collect_project</text>
+</g>
+<!-- 12 -->
+<g id="node13" class="node">
+<title>12</title>
+<path fill="#fff6e8" stroke="#b27c27" stroke-width="1.05" d="M117.6,-201C117.6,-201 12,-201 12,-201 6,-201 0,-195 0,-189 0,-189 0,-177 0,-177 0,-171 6,-165 12,-165 12,-165 117.6,-165 117.6,-165 123.6,-165 129.6,-171 129.6,-177 129.6,-177 129.6,-189 129.6,-189 129.6,-195 123.6,-201 117.6,-201"/>
+<text xml:space="preserve" text-anchor="start" x="24.13" y="-183.7" font-family="Arial" font-weight="bold" font-size="12.00" fill="#18313c">Run saMBA &#45;a</text>
+<text xml:space="preserve" text-anchor="start" x="26.99" y="-174.4" font-family="Courier New" font-size="9.00" fill="#516873">samba_analysis</text>
+</g>
+<!-- 13 -->
+<g id="node14" class="node">
+<title>13</title>
+<path fill="#eaf6f2" stroke="#278674" stroke-width="1.05" d="M399.6,-366C399.6,-366 294,-366 294,-366 288,-366 282,-360 282,-354 282,-354 282,-342 282,-342 282,-336 288,-330 294,-330 294,-330 399.6,-330 399.6,-330 405.6,-330 411.6,-336 411.6,-342 411.6,-342 411.6,-354 411.6,-354 411.6,-360 405.6,-366 399.6,-366"/>
+<text xml:space="preserve" text-anchor="start" x="299.79" y="-348.7" font-family="Arial" font-weight="bold" font-size="12.00" fill="#18313c">File QC decision</text>
+<text xml:space="preserve" text-anchor="start" x="317.1" y="-339.4" font-family="Courier New" font-size="9.00" fill="#516873">decide_file</text>
+</g>
+<!-- 14 -->
+<g id="node15" class="node">
+<title>14</title>
+<path fill="#eaf6f2" stroke="#278674" stroke-width="1.05" d="M418.6,-421C418.6,-421 313,-421 313,-421 307,-421 301,-415 301,-409 301,-409 301,-397 301,-397 301,-391 307,-385 313,-385 313,-385 418.6,-385 418.6,-385 424.6,-385 430.6,-391 430.6,-397 430.6,-397 430.6,-409 430.6,-409 430.6,-415 424.6,-421 418.6,-421"/>
+<text xml:space="preserve" text-anchor="start" x="316.12" y="-403.7" font-family="Arial" font-weight="bold" font-size="12.00" fill="#18313c">Standard primers</text>
+<text xml:space="preserve" text-anchor="start" x="336.1" y="-394.4" font-family="Courier New" font-size="9.00" fill="#516873">pimento_std</text>
+</g>
+<!-- 15 -->
+<g id="node16" class="node">
+<title>15</title>
+<path fill="#eaf6f2" stroke="#278674" stroke-width="1.05" d="M563.6,-476C563.6,-476 458,-476 458,-476 452,-476 446,-470 446,-464 446,-464 446,-452 446,-452 446,-446 452,-440 458,-440 458,-440 563.6,-440 563.6,-440 569.6,-440 575.6,-446 575.6,-452 575.6,-452 575.6,-464 575.6,-464 575.6,-470 569.6,-476 563.6,-476"/>
+<text xml:space="preserve" text-anchor="start" x="460.46" y="-458.7" font-family="Arial" font-weight="bold" font-size="12.00" fill="#18313c">PIMENTO version</text>
+<text xml:space="preserve" text-anchor="start" x="470.29" y="-449.4" font-family="Courier New" font-size="9.00" fill="#516873">pimento_version</text>
+</g>
+<!-- 16 -->
+<g id="node17" class="node">
+<title>16</title>
+<path fill="#eaf6f2" stroke="#278674" stroke-width="1.05" d="M566.6,-421C566.6,-421 461,-421 461,-421 455,-421 449,-415 449,-409 449,-409 449,-397 449,-397 449,-391 455,-385 461,-385 461,-385 566.6,-385 566.6,-385 572.6,-385 578.6,-391 578.6,-397 578.6,-397 578.6,-409 578.6,-409 578.6,-415 572.6,-421 566.6,-421"/>
+<text xml:space="preserve" text-anchor="start" x="463.46" y="-403.7" font-family="Arial" font-weight="bold" font-size="12.00" fill="#18313c">End conservation</text>
+<text xml:space="preserve" text-anchor="start" x="484.1" y="-394.4" font-family="Courier New" font-size="9.00" fill="#516873">pimento_atp</text>
+</g>
 </g>
 </svg>
