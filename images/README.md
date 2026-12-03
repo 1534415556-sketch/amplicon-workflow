@@ -1,29 +1,33 @@
-# Workflow graph
+# Native workflow graphs
 
-[rulegraph.svg](rulegraph.svg) shows the native rule graph emitted by Snakemake
-after running the synthetic SE, PE and PE-with-orphan fixtures. Every rule and
-dependency in [rulegraph.dot](rulegraph.dot) is retained. Colors distinguish
-retrieval, screening, analysis and reporting; dashed edges mark software or
-reference prerequisites. Rule identifiers appear below the readable labels.
+Both diagrams are generated from the real Snakemake rules after completing the corresponding synthetic integration tests. The renderer changes labels, colors and layout only; every node and dependency emitted by Snakemake is retained.
 
-This is a graph of rule types, not individual jobs. Checkpoints expand the job
-DAG as validated layouts and eligible project members become available.
+| Input mode | Native DOT | Rendered graph | Rules / dependencies |
+| --- | --- | --- | --- |
+| SRA accession input | [rulegraph.dot](rulegraph.dot) | [rulegraph.svg](rulegraph.svg) | 18 / 32 |
+| Local FASTQ input | [rulegraph-local.dot](rulegraph-local.dot) | [rulegraph-local.svg](rulegraph-local.svg) | 16 / 28 |
 
-## Render
+Both graphs include the shared `prepare_metadata` checkpoint. The local-input graph contains neither `retrieve_sra` nor `convert_fastq`. It reaches the shared FASTQ validation rule directly. These are graphs of rule types, not individual jobs; checkpoints expand the job DAG as metadata, validated layouts and eligible group members become known.
 
-The renderer uses Python's standard library and the Graphviz `dot` executable.
-Graphviz is only needed to regenerate this documentation image, not to run the
-analysis. The committed image was rendered with Graphviz 14.1.3.
+Colors distinguish metadata/input handling, screening, analysis and reporting. Dashed edges are software or reference prerequisites. Readable labels retain the exact rule identifiers underneath. [banner.svg](banner.svg) is a typographic overview, not a dependency graph.
+
+## Render existing DOT files
+
+The renderer uses Python's standard library and Graphviz. Graphviz is needed only to regenerate the documentation images, not to run the analysis. The committed SVG files were rendered with Graphviz 14.1.3 through its Viz.js/Emscripten build.
 
 ```bash
-python images/render_rulegraph.py
+python images/render_rulegraph.py \
+  --title 'SRA accession input: native Snakemake rule graph'
+python images/render_rulegraph.py \
+  --source images/rulegraph-local.dot --output images/rulegraph-local.svg \
+  --title 'Local FASTQ input: native Snakemake rule graph'
 ```
+
+Use `--dot /path/to/dot` when the Graphviz executable is outside `PATH`. `--style-only --output styled.dot` produces the intermediate styled DOT for another Graphviz interface.
 
 ## Refresh from the workflow
 
-With the controller environment and pytest installed, run from the repository
-root. The temporary fixture uses small synthetic reads and command doubles;
-it does not download public data or run a biological analysis.
+Run from the repository root with the controller environment and pytest installed. The same integration tests used by CI create small synthetic reads, cached synthetic metadata and deterministic command fixtures. They neither retrieve public sequence data nor run a biological analysis.
 
 ```bash
 python - <<'PY'
@@ -33,23 +37,35 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path('.test').resolve()))
-from test_workflow import Workflow
+from test_workflow import (
+    Workflow,
+    test_qc_and_analysis_branching,
+    test_local_r1_as_se_and_read_only_resume,
+)
 
-with tempfile.TemporaryDirectory(prefix='amplicon-rulegraph-') as directory:
-    fixture = Workflow(Path(directory))
-    fixture.rows([
-        ('SRR101', 'PRJNA100', 'SINGLE'),
-        ('SRR102', 'PRJNA100', 'PAIRED'),
-        ('SRR103', 'PRJNA200', 'PAIRED'),
-    ])
-    fixture.run()
-    targets = sorted(map(str, (fixture.results / 'work/file-qc').glob('*/*.json')))
-    targets += sorted(map(str, (fixture.results / 'analysis').glob('*/*/status.json')))
-    graph = subprocess.run(
-        fixture.command('--rerun-triggers', 'mtime', '--rulegraph', 'dot', '--', 'all', *targets),
-        env=fixture.env, capture_output=True, text=True, check=True,
-    )
-    Path('images/rulegraph.dot').write_text(graph.stdout)
+cases = [
+    ('rulegraph', test_qc_and_analysis_branching),
+    ('rulegraph-local', test_local_r1_as_se_and_read_only_resume),
+]
+with tempfile.TemporaryDirectory(prefix='amplicon-rulegraphs-') as temporary:
+    for name, exercise in cases:
+        directory = Path(temporary) / name
+        directory.mkdir()
+        fixture = Workflow(directory)
+        exercise(fixture)
+        # Explicit completed targets resolve every checkpoint branch for display.
+        targets = sorted(map(str, (fixture.results / 'work/file-qc').glob('*/*.json')))
+        targets += sorted(map(str, (fixture.results / 'analysis').glob('*/*/status.json')))
+        graph = subprocess.run(
+            fixture.command('--rerun-triggers', 'mtime', '--rulegraph', 'dot', '--', 'all', *targets),
+            env=fixture.env, capture_output=True, text=True, check=True,
+        ).stdout
+        assert graph.startswith('digraph snakemake_dag')
+        assert 'prepare_metadata' in graph
+        if name == 'rulegraph-local':
+            assert 'retrieve_sra' not in graph and 'convert_fastq' not in graph
+        Path('images', name + '.dot').write_text(graph.rstrip() + '\n')
 PY
-python images/render_rulegraph.py
 ```
+
+Then render both DOT files using the commands above. The synthetic tests establish graph construction and branch handling; they do not establish real-data accuracy or compute performance.

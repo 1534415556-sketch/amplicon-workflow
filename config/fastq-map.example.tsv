@@ -1,0 +1,4 @@
+run_accession	role	path
+SRR12345678	R1	../fastq/SRR12345678_1.fastq.gz
+SRR12345678	R2	../fastq/SRR12345678_2.fastq.gz
+ERR12345678	SE	../fastq/ERR12345678.fastq.gz

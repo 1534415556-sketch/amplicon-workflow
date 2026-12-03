@@ -10,10 +10,10 @@ configfile: str(Path(workflow.basedir).parent / "config" / "config.yaml")
 
 sys.path.insert(0, str(Path(workflow.basedir) / "scripts"))
 from common import read_json
-from inputs import load_samples
+from inputs import validate_paths
 
 validate(config, workflow.source_path("schemas/config.schema.yaml"))
-SAMPLES, PROJECTS = load_samples(config["samples"], workflow.source_path("schemas/samples.schema.yaml"))
+validate_paths(config)
 ROOT = Path(config["output_dir"])
 
 
@@ -34,6 +34,7 @@ rule all:
     input:
         *expand(path("reports/{name}"), name=QC_REPORTS + ANALYSIS_REPORTS),
         path("reports/multiqc/status.json"),
+        path("reports/metadata_failures.tsv"),
 
 
 wildcard_constraints:
@@ -44,6 +45,7 @@ wildcard_constraints:
     signature=r"[a-f0-9]{64}",
 
 
+include: "rules/metadata.smk"
 include: "rules/download.smk"
 include: "rules/fastqc.smk"
 include: "rules/pimento.smk"

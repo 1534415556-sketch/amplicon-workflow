@@ -1,4 +1,5 @@
 checkpoint fastqc:
+    priority: preprocessing_priority
     input:
         fastq=fastq_input,
         validation=lambda wc: fastq_validation_path(wc),
@@ -12,6 +13,8 @@ checkpoint fastqc:
     threads: 1
     resources:
         fastqc_slots=1,
+        pre_cpu=lambda wc, threads: threads,
+        mem_mb=1024,
     conda:
         env("fastqc")
     script:

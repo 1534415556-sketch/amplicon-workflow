@@ -53,10 +53,12 @@ class Workflow:
         self.env["PATH"] = f"{tools}{os.pathsep}{self.env['PATH']}"
         self.env["TEST_EVENTS"] = str(self.events)
         self.config = {
-            "samples": str(self.samples),
+            "input": {"mode": "sra", "accessions": str(workspace / "accessions.txt"),
+                      "fastq_dir": "", "fastq_map": "", "pair_policy": "review"},
+            "metadata": {"cache": str(self.samples), "timeout": 1, "retries": 1},
             "output_dir": str(self.results),
             "download": {
-                "min_free_gib": 0, "legacy_root": "", "allow_legacy_missing": False, "max_size": "u",
+                "min_free_gib": 0, "max_size": "u",
             },
             "samba": self.samba_assets(),
             "environments": {},
@@ -80,9 +82,15 @@ class Workflow:
             path.write_text("# Minimal test checkout\n")
         for layout in ("SE", "PE"):
             (source / "scripts" / "analysis" / f"{layout}_dada2.R").write_text(
+                'filtpathFq <- file.path(pathFq, "filtered")\n'
                 'out <- out[out[, "reads.out"] > 0, ]\n'
                 'test_call(multithread=TRUE)\n'
             )
+        (source / "scripts" / "analyse_project.sh").write_text(
+            'echo "PROGRESS -- Re-analysing project as : ${library_layout}"\n'
+            '    Rscript ${ANALYSIS_SCRIPTS}/SE_dada2.R ${study_folder} ${refdb} '
+            '> ${study_folder}/logs/dada2.log 2>&1\n'
+        )
         git(source, "init", "--quiet")
         git(source, "add", ".")
         git(source, "-c", "user.name=Workflow Test", "-c", "user.email=workflow@example.invalid",
@@ -101,12 +109,14 @@ class Workflow:
         self.configfile.write_text(json.dumps(self.config))
 
     def rows(self, rows):
-        write_tsv(self.samples, rows)
+        write_tsv(self.samples, [(run, project, layout or "SINGLE") for run, project, layout in rows])
+        Path(self.config["input"]["accessions"]).write_text("".join(f"{row[0]}\n" for row in rows))
 
     def command(self, *args):
         return [
             SNAKEMAKE, "--snakefile", str(REPO / "workflow" / "Snakefile"),
             "--directory", str(self.workspace), "--configfile", str(self.configfile),
+            "--runtime-source-cache-path", str(self.workspace / "source-cache"),
             "--cores", "8", "--resources", "download_slots=4", "conversion_slots=2",
             "fastqc_slots=4", "pimento_slots=2", "samba_slots=2", "--retries", "0",
             *args,
@@ -250,23 +260,25 @@ def legacy_marker(legacy, run, project, *, damage=False):
     return fastq
 
 
-def test_legacy_adoption_and_writer_protection(workflow):
+def test_local_input_without_markers_and_external_files_unchanged(workflow):
     legacy = workflow.workspace / "legacy"
     adopted = legacy_marker(legacy, "SRR160", "PRJNA600")
     invalid = legacy_marker(legacy, "SRR161", "PRJNA600", damage=True)
     (legacy / ".download.lock").touch()
     original = adopted.read_bytes()
     bad_bytes = invalid.read_bytes()
-    workflow.config["download"].update(legacy_root=str(legacy), allow_legacy_missing=True)
+    workflow.config["input"].update(mode="fastq", fastq_dir=str(legacy / "fastq_raw"))
+    for marker in legacy.rglob("validated.json"):
+        marker.unlink()
     workflow.save_config()
     workflow.rows([(f"SRR{run}", "PRJNA600", "SINGLE") for run in range(160, 163)])
     workflow.run("--keep-going")
     assert not workflow.get_events("prefetch")
     valid = workflow.status("work/validate/SRR160.json")
-    assert valid["status"] == "PASS" and valid["source"] == "legacy"
+    assert valid["status"] == "PASS" and valid["source"] == "local"
     assert valid["files"][0]["sha256"] == hashlib.sha256(original).hexdigest()
     assert workflow.status("work/validate/SRR161.json")["status"] == "ERROR"
-    assert workflow.status("work/validate/SRR162.json")["status"] == "PENDING"
+    assert workflow.status("work/validate/SRR162.json")["status"] == "ERROR"
     assert adopted.read_bytes() == original and invalid.read_bytes() == bad_bytes
     assert (legacy / ".download.lock").is_file()
 
@@ -315,7 +327,7 @@ def test_interruption_and_safe_resume(workflow):
 
 def test_dry_run_and_rulegraph(workflow):
     workflow.rows([("SRR180", "PRJNA800", "SINGLE")])
-    assert "retrieve_sra" in workflow.run("--dry-run")
+    assert "prepare_metadata" in workflow.run("--dry-run")
     assert not workflow.get_events()
     workflow.run()
     # Seed completed checkpoint routes so the native graph reaches each level.
@@ -326,3 +338,43 @@ def test_dry_run_and_rulegraph(workflow):
     for rule in ("retrieve_sra", "convert_fastq", "validate_fastq", "fastqc", "pimento_std", "pimento_atp",
                  "samba_analysis"):
         assert rule in dot
+
+
+def test_local_r1_as_se_and_read_only_resume(workflow):
+    raw = workflow.workspace / "raw"
+    raw.mkdir()
+    for run, parts in {"SRR104": {"_1":2}, "SRR106":{"_1":2,"_2":1},
+                       "SRR102":{"_1":2,"_2":2}, "ERR501":{"":2}}.items():
+        for suffix, reads in parts.items():
+            (raw / f"{run}{suffix}.fastq.gz").write_bytes(gzip.compress(fastq_text(run,suffix,reads).encode(),mtime=0))
+    original = {p.name:p.read_bytes() for p in raw.iterdir()}
+    workflow.config["input"].update(mode="fastq", fastq_dir=str(raw), pair_policy="r1_as_se")
+    workflow.save_config()
+    workflow.rows([(run,"PRJNA777","SINGLE" if run=="ERR501" else "PAIRED")
+                   for run in ("SRR104","SRR106","SRR102","ERR501")])
+    workflow.run()
+    assert not workflow.get_events("prefetch") and not workflow.get_events("fasterq-dump")
+    assert not (workflow.results / "work/retrieve").exists()
+    for run in ("SRR104","SRR106"):
+        assert workflow.status(f"work/run-qc/{run}.json")["effective_layout"] == "SE"
+        events = [event for event in workflow.get_events("pimento_std",run)
+                  if not event["filename"].endswith("_2.fastq.gz")]
+        assert len(events) == 2 and all(event["merged"] for event in events)
+    assert workflow.group_status("PRJNA777__SE")[0]["status"] == "PASS"
+    assert workflow.group_status("PRJNA777__PE")[0]["status"] == "PASS"
+    count = len(workflow.get_events())
+    workflow.run()
+    assert len(workflow.get_events()) == count
+    assert original == {p.name:p.read_bytes() for p in raw.iterdir()}
+
+
+def test_metadata_failed_run_does_not_block_valid_run(workflow):
+    workflow.rows([("SRR180","PRJNA800","SINGLE")])
+    with Path(workflow.config["input"]["accessions"]).open("a") as stream:
+        stream.write("invalid-run\n")
+    workflow.run()
+    failures = tsv(workflow.results / "reports/metadata_failures.tsv")
+    assert failures[0]["status"] == "ERROR" and failures[0]["stage"] == "metadata"
+    assert {row["run_accession"] for row in tsv(workflow.results / "reports/run_status.tsv")} == {"SRR180","invalid-run"}
+    assert any(row["stage"] == "metadata" for row in tsv(workflow.results / "reports/failures.tsv"))
+    assert workflow.group_status("PRJNA800__SE")[0]["status"] == "PASS"

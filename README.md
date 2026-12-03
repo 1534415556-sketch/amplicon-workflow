@@ -19,33 +19,43 @@
 
 ## Overview
 
-A Snakemake workflow for processing publicly available 16S rRNA gene amplicon sequencing datasets, from SRA retrieval and FASTQ validation to adapter and primer screening and study-level taxonomic profiling with saMBA.
+A Snakemake workflow for publicly available 16S rRNA gene amplicon datasets. Both **SRA accession input** and **Local FASTQ input** start from a Run accession list, retrieve or reuse ENA metadata, and share FASTQ validation, adapter and primer screening, and study-level taxonomic profiling with saMBA.
 
-Eligible Runs proceed automatically. Adapter or primer signals and library anomalies are reported for manual review. The workflow does not perform trimming, PIMENTO AUTO, saMBA `-c`, cross-study abundance integration, or diversity analysis.
+Eligible Runs proceed automatically. Issues are recorded for retry or manual review. The workflow does not perform trimming, PIMENTO AUTO, saMBA `-c`, cross-study abundance integration, or diversity analysis.
 
 ## Workflow
 
 | Stage | Processing unit | Result |
 | --- | --- | --- |
-| Retrieve | Run | `prefetch` → `vdb-validate` → `fasterq-dump --split-3` → gzip |
-| Validate | Run | FASTQ integrity, read counts and observed library layout |
+| Resolve metadata | Run accession | Verified BioProject and archive-reported layout, with caching |
+| Obtain FASTQs | Run | SRA retrieval and conversion, or read-only local file discovery |
+| Validate | Run | FASTQ integrity, read counts, fingerprints and effective layout |
 | Screen | FASTQ; STD also by detection mode | FastQC Adapter Content and PIMENTO STD / ATP decisions |
 | Analyze | BioProject × effective layout | saMBA `-a`, final QC and taxonomic profiles |
 
-Each Run advances as its prerequisites finish. Once a BioProject's submitted Runs reach terminal pre-analysis decisions, eligible members form separate PE and SE analysis groups. Other projects proceed independently. MultiQC summarizes FastQC reports without gating analysis.
+Runs are grouped by BioProject and effective sequencing layout (PE or SE). Once a project's submitted Runs reach terminal pre-analysis decisions, its eligible groups advance independently of other projects. MultiQC summarizes FastQC reports without gating analysis.
 
 <details>
-<summary><strong>View the complete Snakemake rule graph</strong></summary>
+<summary><strong>View the SRA input rule graph</strong></summary>
 
-![Rule graph generated from the workflow](images/rulegraph.svg)
+![SRA input: native Snakemake rule graph](images/rulegraph.svg)
 
-The graph includes dependencies resolved by a completed synthetic test. [Graph source and regeneration](images/README.md).
+The graph includes dependencies resolved by completed synthetic tests. [Graph source and regeneration](images/README.md).
+
+</details>
+
+<details>
+<summary><strong>View the Local FASTQ input rule graph</strong></summary>
+
+![Local FASTQ input: native Snakemake rule graph](images/rulegraph-local.svg)
+
+Local input shares metadata and downstream rules while omitting SRA retrieval and conversion. [Graph source and regeneration](images/README.md).
 
 </details>
 
 ## Requirements
 
-Linux, Conda or Mamba, Internet access for SRA retrieval, and sufficient storage for SRA archives, conversion scratch files and FASTQs. Separate [environment definitions](workflow/envs/) pin the software; compatible existing Conda environments can be configured per stage.
+Linux, Conda or Mamba, and Python 3.11 or newer in wrapper environments. Network access is needed for uncached ENA metadata and SRA retrieval. Reserve storage for outputs and, in SRA mode, archives and conversion scratch files. Separate [environment definitions](workflow/envs/) pin the software; compatible existing Conda environments can be configured per stage.
 
 <details>
 <summary><strong>Software and reference versions</strong></summary>
@@ -90,48 +100,56 @@ Place the complete DADA2-formatted `silva_nr99_v138.2_toGenus_trainset.fa.gz` in
 
 ## Configuration
 
-Create local settings and an input table:
+Copy the configuration template and prepare an accession list:
 
 ```bash
 cp config/config.yaml config/site.local.yaml
-cp config/samples.example.tsv samples.tsv
+cp config/accessions.example.txt accessions.txt
 ```
 
-Replace the example rows with the intended Runs and BioProjects; they are placeholders, not a test dataset. In `config/site.local.yaml`, set `samples: samples.tsv`, the output directory, saMBA source and reference paths. Adjust the [local profile](profiles/local/config.yaml) and minimum free-space threshold for the execution host. Local settings and input data are excluded from Git.
+Replace the placeholder accessions with the intended Runs. Set the saMBA source, reference and compatible stage environments in `config/site.local.yaml`. Choose a resource profile and minimum free-space threshold appropriate for the host. The batch launcher snapshots these settings and creates a separate results directory for each batch.
 
-See the [configuration guide](config/README.md) for existing environments, resource limits, validated FASTQ reuse and safe resumption.
+See the [configuration guide](config/README.md) for both input modes, local file maps, metadata caching, pairing policies and resource budgets.
 
 ## Input format
 
-Use a UTF-8 tab-separated table with one row per unique Run. Archive-reported layout is optional and is stored separately from the observed FASTQ layout.
+Both input modes require a UTF-8 list containing one `SRR`, `ERR` or `DRR` accession per line. A `run_accession` header and comment lines beginning with `#` are optional; repeated entries are deduplicated.
 
-| Column | Accepted values |
+| Mode | Required inputs |
 | --- | --- |
-| `run_accession` | `SRR`, `ERR` or `DRR` followed by digits |
-| `bioproject` | INSDC BioProject accession |
-| `library_layout` | `PAIRED`, `SINGLE`, or blank |
+| **SRA accession input** (`sra`) | Run accession list |
+| **Local FASTQ input** (`fastq`) | Run accession list and either a FASTQ directory or an explicit file map |
 
-[View the example table](config/samples.example.tsv).
+Local FASTQs may be stored together or in Run-named subdirectories. A [file map](config/README.md#local-fastq-input) assigns `run_accession`, `role` and `path`; roles are `SE`, `R1`, `R2` and `ORPHAN`. Files are validated in place without requiring previous workflow status files. Only listed Runs are included; missing local files are reported without downloading replacements.
+
+Metadata is resolved automatically through the ENA file report API. A complete matching `runs.tsv` cache avoids network queries; partial caches limit queries to missing Runs. Metadata caching is shared by both modes, not a separate input mode.
 
 ## Usage
 
-From the repository root, inspect the initial DAG:
+Initialize and inspect an SRA batch:
 
 ```bash
-snakemake --profile profiles/local \
-  --software-deployment-method conda \
-  --configfile config/site.local.yaml --dry-run
+bash run_batch.sh --batch study-a --runs accessions.txt --mode sra \
+  --config config/site.local.yaml --dry-run
 ```
 
-Run the workflow:
+Initialize and inspect a local FASTQ batch:
 
 ```bash
-snakemake --profile profiles/local \
-  --software-deployment-method conda \
-  --configfile config/site.local.yaml
+bash run_batch.sh --batch study-b --runs accessions.txt --mode fastq \
+  --fastq-dir /path/to/fastq --config config/site.local.yaml --dry-run
 ```
 
-Snakemake adds downstream jobs as checkpoints resolve FASTQ layouts and eligible group membership. To stop at pre-analysis screening and reports, append `-- qc_reports` to the run command. See [background operation and retries](config/README.md#background-operation).
+Replace `--fastq-dir` with `--fastq-map files.tsv` for mapped files. Add `--metadata-cache runs.tsv` to reuse existing metadata. The initial dry run shows known dependencies; checkpoints expand the DAG as metadata, layouts and group membership resolve.
+
+Start the initialized batch and inspect progress:
+
+```bash
+bash run_batch.sh --batch study-b --resume --background
+bash run_batch.sh --batch study-b --status
+```
+
+Results default to `results/BATCH/workflow/`; use `--results-root` consistently for another location. See [batch operations](workflow/batch-operations.md) for safe stopping, retries, profile overrides and shared-resource locking.
 
 ## Output files
 
@@ -139,7 +157,8 @@ Paths are relative to the configured output directory.
 
 | Directory | Contents |
 | --- | --- |
-| `download/fastq/` | Validated compressed FASTQs and per-Run validation records |
+| `work/metadata/` | Resolved `runs.tsv`, metadata status and successful-query cache |
+| `download/fastq/` | Validated compressed FASTQs produced in SRA mode; local inputs remain at their original paths |
 | `fastqc/`, `pimento/` | Complete screening reports, separated by file and detection mode |
 | `analysis/PROJECT__LAYOUT/SIGNATURE/` | Input manifest, native saMBA accession table, status, logs and analysis outputs |
 | `reports/` | Run decisions, manual-review lists, group outcomes and MultiQC summary |
@@ -149,7 +168,8 @@ Paths are relative to the configured output directory.
 
 | File under `reports/` | Contents |
 | --- | --- |
-| `run_status.tsv` | Reported and observed layouts and per-Run QC decisions |
+| `run_status.tsv` | Reported, observed and effective layouts and per-Run QC decisions |
+| `metadata_failures.tsv` | Unresolved or invalid accession metadata |
 | `failures.tsv` | Combined issues with stage, role, status, reason and log path |
 | `{download,fastqc,pimento,samba}_failures.tsv` | Stage-specific issues |
 | `manual_review_runs.tsv` | Runs requiring manual review |
@@ -166,20 +186,22 @@ Paths are relative to the configured output directory.
 
 | Check | Acceptance and handling |
 | --- | --- |
-| FASTQ integrity | Valid gzip streams, nonempty four-line records, matching sequence/quality lengths and mate counts. Missing mates and count mismatches require review. Intact PE mates can proceed with orphan reads recorded separately. |
+| FASTQ integrity | Valid gzip streams and nonempty four-line records; matching sequence/quality lengths and PE read counts. Store SHA-256 fingerprints. Pairing anomalies require review by default; optional `r1_as_se` accepts independently valid R1 for specified anomalies. |
 | Adapters | Only FastQC **Adapter Content** determines eligibility. `PASS` means no signal reached the module's warning threshold; `WARN` or `FAIL` requires review. |
-| Primers | All required STD detections and both ATP ends must be negative, with complete reports. Positive signals require review; negative STD with positive ATP is also listed as an AUTO candidate. |
-| saMBA | Preserve author-defined QC and the PE-to-R1 fallback. Check final QC, ASV counts, representative sequences, genus counts and reads tracking before recording success. |
+| Primers | Required STD detections and both ATP ends must be negative, with complete reports. Positive signals require review; negative STD with positive ATP is also listed as an AUTO candidate. |
+| saMBA | Preserve author-defined QC and the whole-group PE-to-R1 fallback. Check final QC, ASV counts, representative sequences, genus counts and reads tracking before recording success. |
 
-PIMENTO STD uses the default primer library at `-m 0.50`. PE mates are screened separately without `--merged`; SE reads use `--merged` in the original and a temporary reverse-complement orientation. Analysis retains the original sequence direction. The full primer-proportions report is retained; an empty selected-primer report counts as negative only after successful execution with complete required outputs. ATP predicts terminal sequence conservation, not the fraction of reads containing primers.
+PIMENTO STD uses the default library at `-m 0.50 -t 2`. PE mates and diagnostic orphans are screened without `--merged`. SE and R1-as-SE use `--merged` in the original and temporary reverse-complement orientations; analysis retains the original sequence direction. ATP predicts terminal conservation, not the fraction of reads containing primers. Full primer-proportion reports are retained; empty selected-primer reports require successful execution and complete outputs to count as negative.
 
-Reports distinguish `PASS`, `ERROR`, `REVIEW`, `PENDING` and `NOT_RUN`. Run-specific failures record the stage, reason and log path while independent work proceeds. A project with a `PENDING` Run awaits a terminal decision. Missing software and invalid configuration stop the affected tasks. [Detailed methods and status definitions](workflow/documentation.md).
+Reports distinguish `PASS`, `ERROR`, `REVIEW`, `PENDING` and `NOT_RUN`. Run-specific metadata or FASTQ failures reach a terminal decision while independent work proceeds. A genuinely pending Run keeps its project waiting. Missing software and invalid configuration stop affected tasks. Skipped screens are never treated as negative. [Detailed methods and status definitions](workflow/documentation.md).
 
 ## Reproducibility
 
-Analysis manifests record Run membership, effective layout, FASTQ fingerprints, software and reference identities, and parameters. Changed group membership or inputs produce a new signature and preserve previous results. The pinned saMBA source receives documented [matrix-shape and thread-control compatibility patches](workflow/documentation.md#samba-integration).
+Analysis manifests record Run membership, reported and effective layouts, original file roles, FASTQ fingerprints, software and reference identities, and parameters. Changed group inputs or methods produce a new signature and preserve previous results. The pinned saMBA source receives documented [compatibility and resource-control patches](workflow/documentation.md#samba-integration).
 
-After manual correction, analyze the reviewed and previously eligible Runs together as one complete group in a new output directory. Error learning and project QC depend on that membership; separate analyses cannot be appended as an equivalent result. [Manual analysis inputs](workflow/documentation.md#manual-analysis).
+The workflow separates PE and SE groups within each BioProject, whereas upstream saMBA identifies layout across its supplied project. One Run's pre-analysis pairing anomaly therefore does not downgrade intact PE Runs. Check whether a BioProject contains different amplicon regions or sequencing protocols before analyzing its members together; the workflow does not infer region compatibility.
+
+After manual correction, analyze reviewed and previously eligible Runs together as a complete group in a new batch. Error learning and project QC depend on membership; independent batch results cannot be appended as an equivalent analysis. [Manual analysis inputs](workflow/documentation.md#manual-analysis).
 
 ## Citation and references
 
@@ -188,6 +210,7 @@ Cite this repository and its exact commit using [CITATION.cff](CITATION.cff), to
 <details>
 <summary><strong>Software and method references</strong></summary>
 
+- [ENA file report API](https://ena-docs.readthedocs.io/en/latest/retrieval/programmatic-access/file-reports.html)
 - [NCBI SRA Toolkit](https://github.com/ncbi/sra-tools)
 - [FastQC, Simon Andrews and Babraham Bioinformatics](https://www.bioinformatics.babraham.ac.uk/projects/fastqc/)
 - [MultiQC, Ewels et al.](https://doi.org/10.1093/bioinformatics/btw354)

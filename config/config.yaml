@@ -1,10 +1,18 @@
-samples: config/samples.example.tsv
+input:
+  mode: sra
+  accessions: config/accessions.example.txt
+  fastq_dir: ""
+  fastq_map: ""
+  pair_policy: review
+
+metadata:
+  cache: ""
+  timeout: 30
+  retries: 3
 output_dir: results
 
 download:
   min_free_gib: 10
-  legacy_root: ""
-  allow_legacy_missing: false
   max_size: u
 
 samba:

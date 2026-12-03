@@ -1,6 +1,7 @@
 """Run one versioned analysis group with the pinned saMBA implementation."""
 
 import csv
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 import gzip
 import hashlib
@@ -25,14 +26,44 @@ UPSTREAM_FILES = (
     "scripts/analysis/collapse_asv_to_genus.R",
 )
 R_FILES = ("scripts/analysis/PE_dada2.R", "scripts/analysis/SE_dada2.R")
+SE_FILE = "scripts/analysis/SE_dada2.R"
+ANALYSIS_SHELL = "scripts/analyse_project.sh"
+PATCH_REVISION = 2
 R_VERSIONS = {"R": "4.3.3", "DADA2": "1.30.0", "tidyverse": "2.0.0"}
 DROP_ORIGINAL = 'out <- out[out[, "reads.out"] > 0, ]'
 DROP_PATCHED = 'out <- out[out[, "reads.out"] > 0, , drop = FALSE]'
 THREAD_ORIGINAL = "multithread=TRUE"
 THREAD_PATCHED = 'multithread=as.integer(Sys.getenv("SAMBA_THREADS"))'
+FILTER_ORIGINAL = 'filtpathFq <- file.path(pathFq, "filtered")'
+FILTER_PATCHED = 'filtpathFq <- file.path(pathFq, "filtered_se")'
+RERUN_ORIGINAL = (
+    'echo "PROGRESS -- Re-analysing project as : ${library_layout}"\n'
+    '    Rscript ${ANALYSIS_SCRIPTS}/SE_dada2.R ${study_folder} ${refdb} '
+    '> ${study_folder}/logs/dada2.log 2>&1'
+)
+RERUN_PATCHED = RERUN_ORIGINAL.replace('/logs/dada2.log', '/logs/dada2_rerun.log')
 PATCHES = {
     "dada2_preserve_matrix": {"from": DROP_ORIGINAL, "to": DROP_PATCHED},
     "dada2_bound_threads": {"from": THREAD_ORIGINAL, "to": THREAD_PATCHED},
+    "se_isolated_filtered_reads": {
+        "file": SE_FILE, "from": FILTER_ORIGINAL, "to": FILTER_PATCHED,
+        "reason": "Keep SE filtering separate from retained PE filtered reads during fallback",
+    },
+    "pe_preserve_initial_log": {
+        "file": ANALYSIS_SHELL, "from": RERUN_ORIGINAL, "to": RERUN_PATCHED,
+        "reason": "Keep the initial PE log when the author-defined SE fallback runs",
+    },
+}
+RESOURCE_POLICY = {
+    "cpu_affinity": "inherited_scheduler_affinity",
+    "dada2_threads": "SAMBA_THREADS",
+    "nested_parallelism": {
+        "OMP_NUM_THREADS": "1", "OMP_THREAD_LIMIT": "1", "OMP_MAX_ACTIVE_LEVELS": "1",
+        "OMP_DYNAMIC": "FALSE", "OPENBLAS_NUM_THREADS": "1", "GOTO_NUM_THREADS": "1",
+        "MKL_NUM_THREADS": "1", "MKL_DYNAMIC": "FALSE", "BLIS_NUM_THREADS": "1",
+        "VECLIB_MAXIMUM_THREADS": "1", "NUMEXPR_NUM_THREADS": "1", "MC_CORES": "1",
+    },
+    "rcpp_parallel_threads": "SAMBA_THREADS",
 }
 TRACK_FIELDS = {
     "PE": ("input", "filtered", "denoisedF", "denoisedR", "merged", "nochim"),
@@ -80,10 +111,35 @@ def patch_source(data):
     active_calls = sum(line.count(THREAD_ORIGINAL) for line in lines if not line.lstrip().startswith("#"))
     if active_calls == 0:
         raise RuntimeError("The pinned saMBA source does not match the thread-limit compatibility patch")
-    return "".join(
+    patched = "".join(
         line if line.lstrip().startswith("#") else line.replace(THREAD_ORIGINAL, THREAD_PATCHED)
         for line in lines
-    ).encode()
+    )
+    if any(re.search(r"\bmultithread\s*=\s*TRUE\b", line.split("#", 1)[0])
+           for line in patched.splitlines()):
+        raise RuntimeError("The saMBA source retains an uncontrolled multithread=TRUE call")
+    return patched.encode()
+
+
+def replace_once(data, original, replacement, description):
+    text = data.decode()
+    if text.count(original) != 1:
+        raise RuntimeError(f"The pinned saMBA source does not match the {description} patch")
+    return text.replace(original, replacement).encode()
+
+
+def patched_source_files(files):
+    """Apply only compatibility/resource patches to the exact Git source blobs."""
+    patched = dict(files)
+    for name in R_FILES:
+        patched[name] = patch_source(files[name])
+    patched[SE_FILE] = replace_once(
+        patched[SE_FILE], FILTER_ORIGINAL, FILTER_PATCHED, "SE filtered-directory isolation",
+    )
+    patched[ANALYSIS_SHELL] = replace_once(
+        patched[ANALYSIS_SHELL], RERUN_ORIGINAL, RERUN_PATCHED, "PE fallback log preservation",
+    )
+    return patched
 
 
 def source_blobs(source, commit):
@@ -108,7 +164,7 @@ def check_assets(settings, marker, log_path):
     commit = settings["commit"]
     files = source_blobs(source, commit)
     source_files = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
-    patched_files = {name: hashlib.sha256(patch_source(files[name])).hexdigest() for name in R_FILES}
+    patched_files = {name: hashlib.sha256(data).hexdigest() for name, data in patched_source_files(files).items()}
 
     expected_md5 = settings["reference_md5"].lower()
     expected_sha256 = settings["reference_sha256"].lower()
@@ -136,7 +192,8 @@ def check_assets(settings, marker, log_path):
 
     write_json(marker, {
         "source": str(source), "commit": commit, "source_files": source_files,
-        "patched_files": patched_files, "patches": PATCHES, "versions": verify_runtime_versions(log_path),
+        "patched_files": patched_files, "patches": PATCHES, "patch_revision": PATCH_REVISION,
+        "resource_policy": RESOURCE_POLICY, "versions": verify_runtime_versions(log_path),
         "dada2_parameters": DADA2_PARAMETERS,
         "reference": str(reference), "reference_sha256": ref_sha256, "reference_md5": ref_md5,
         "reference_stat": before, "reference_version": "SILVA 138.2 NR99 toGenus",
@@ -145,13 +202,15 @@ def check_assets(settings, marker, log_path):
 
 def write_patched_source(destination, assets):
     files = source_blobs(assets["source"], assets["commit"])
+    if assets.get("patch_revision") != PATCH_REVISION or assets.get("resource_policy") != RESOURCE_POLICY:
+        raise RuntimeError("The saMBA compatibility or resource policy changed. Rebuild the saMBA asset record")
+    patched = patched_source_files(files)
     for name, data in files.items():
         if hashlib.sha256(data).hexdigest() != assets["source_files"][name]:
             raise RuntimeError(f"saMBA source {name} changed since provenance validation")
-        if name in R_FILES:
-            data = patch_source(data)
-            if hashlib.sha256(data).hexdigest() != assets["patched_files"][name]:
-                raise RuntimeError(f"Recorded saMBA patch for {name} differs from the current implementation")
+        data = patched[name]
+        if hashlib.sha256(data).hexdigest() != assets["patched_files"][name]:
+            raise RuntimeError(f"Recorded saMBA patch for {name} differs from the current implementation")
         output = destination / name
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_bytes(data)
@@ -187,9 +246,11 @@ def verify_fastq_inputs(group):
     for member in group["members"]:
         for item in member["files"]:
             path = Path(item["path"])
-            stat = path.stat()
-            if (stat.st_size, stat.st_mtime_ns) != (item["bytes"], item["mtime_ns"]):
-                if sha256(path) != item["sha256"]:
+            observed = reference_stat(path)
+            tracked = {"bytes", "mtime_ns"} | (observed.keys() & item.keys())
+            if any(observed[key] != item[key] for key in tracked):
+                digest = sha256(path)
+                if observed != reference_stat(path) or digest != item["sha256"]:
                     raise RuntimeError(f"FASTQ changed after validation. Revalidate {member['run_accession']}: {path}")
 
 
@@ -311,8 +372,13 @@ def inspect_outputs(group_dir, observed):
     return abundances
 
 
+def dada2_log(group_dir):
+    rerun = group_dir / "logs" / "dada2_rerun.log"
+    return rerun if rerun.is_file() else group_dir / "logs" / "dada2.log"
+
+
 def sample_losses(group_dir, expected, observed, retained):
-    path = group_dir / "logs" / "dada2.log"
+    path = dada2_log(group_dir)
     if not path.is_file():
         tracking_dir = group_dir / "01.dada2"
         se_tracking = tracking_dir / "SE_track_reads_through_pipeline.tsv"
@@ -321,7 +387,7 @@ def sample_losses(group_dir, expected, observed, retained):
     for run in sorted(expected):
         if run not in observed:
             reason = "dada2_sample_missing_from_tracking"
-            detail = "No reads passed the upstream filter, as indicated by omission from the completed tracking table"
+            detail = "The completed tracking table omits this input Run; consult the DADA2 log for its removal stage"
         elif observed[run] == 0:
             reason = "dada2_no_nonchimeric_reads"
             detail = "The completed read-tracking table records zero nonchimeric reads"
@@ -335,7 +401,7 @@ def sample_losses(group_dir, expected, observed, retained):
 
 
 def all_samples_failed_filter(group_dir, expected):
-    path = group_dir / "logs" / "dada2.log"
+    path = dada2_log(group_dir)
     if not path.is_file():
         return []
     with path.open(encoding="utf-8", errors="replace") as stream:
@@ -399,18 +465,31 @@ def inspect_analysis(group_dir, layout, expected, log_path, returncode):
         )
 
 
-def limit_cpus(args, threads, signature):
-    """Apply an inherited Linux CPU affinity limit where taskset is available."""
-    taskset = shutil.which("taskset")
-    if taskset and hasattr(os, "sched_getaffinity"):
-        available = sorted(os.sched_getaffinity(0))
-        start = int(signature[:8], 16) % len(available)
-        cpus = (available[start:] + available[:start])[:threads]
-        return [taskset, "--cpu-list", ",".join(map(str, cpus)), *args], min(threads, len(available))
-    return args, threads
+def resource_environment(threads):
+    """Bound native worker pools; leave core placement to the host scheduler."""
+    if isinstance(threads, bool) or not isinstance(threads, int) or threads < 1:
+        raise ValueError("saMBA threads must be a positive integer")
+    return {
+        **os.environ, **RESOURCE_POLICY["nested_parallelism"],
+        "SAMBA_THREADS": str(threads), "RCPP_PARALLEL_NUM_THREADS": str(threads),
+    }
+
+
+def process_identity():
+    """Record Linux start ticks so status readers can reject a recycled PID."""
+    try:
+        stat = Path(f"/proc/{os.getpid()}/stat").read_text()
+        return int(stat.rsplit(")", 1)[1].split()[19])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def utc_now():
+    return datetime.now(timezone.utc).isoformat()
 
 
 def run_analysis(group, assets, output, log_path, threads, min_free_gib=0):
+    environment = resource_environment(threads)
     verify_fastq_inputs(group)
     parent = Path(output).resolve().parent
     attempts = parent / "attempts"
@@ -452,20 +531,27 @@ def run_analysis(group, assets, output, log_path, threads, min_free_gib=0):
         source = Path(temp)
         write_patched_source(source, assets)
         args = ["bash", str(source / "bin/samba.sh"), "-i", "accessions.tsv", "-o", "output", "-r", "reference.fa.gz", "-a"]
-        args, threads = limit_cpus(args, threads, group["signature"])
-        environment = {
-            **os.environ,
-            "SAMBA_THREADS": str(threads), "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
-            "MKL_NUM_THREADS": "1", "VECLIB_MAXIMUM_THREADS": "1", "NUMEXPR_NUM_THREADS": "1",
-        }
         with attempt_log.open("w", encoding="utf-8") as stream:
-            stream.write(f"SAMBA_THREADS={threads}\n")
-        verify_runtime_versions(attempt_log)
-        returncode = 0
+            stream.write("CPU placement: inherited host scheduler affinity (no workflow taskset binding)\n")
+            for name in ("SAMBA_THREADS", "RCPP_PARALLEL_NUM_THREADS", *RESOURCE_POLICY["nested_parallelism"]):
+                stream.write(f"{name}={environment[name]}\n")
+        runtime_path = parent / "runtime.json"
+        runtime = {
+            "pid": os.getpid(), "process_start": process_identity(), "started_at": utc_now(),
+            "state": "RUNNING", "threads": threads, "attempt_dir": str(attempt), **identity,
+        }
+        write_json(runtime_path, runtime)
+        returncode = None
         try:
-            command(args, str(attempt_log), cwd=str(attempt), env=environment)
-        except subprocess.CalledProcessError as error:
-            returncode = error.returncode
+            verify_runtime_versions(attempt_log)
+            try:
+                command(args, str(attempt_log), cwd=str(attempt), env=environment)
+                returncode = 0
+            except subprocess.CalledProcessError as error:
+                returncode = error.returncode
+        finally:
+            runtime.update(state="FINISHED", finished_at=utc_now(), command_returncode=returncode)
+            write_json(runtime_path, runtime)
     result = inspect_analysis(group_dir, group["layout"], expected, attempt_log, returncode)
     result.update(identity)
     result["attempt_dir"] = str(attempt)

@@ -1,30 +1,89 @@
 # Configuration and operations
 
-## Input table
+## Input modes
 
-Set `samples` to a UTF-8 TSV with unique `run_accession` values and a `bioproject` column. An optional `library_layout` column stores `PAIRED` or `SINGLE` as reported by the archive. Leave it blank when the reported value is unavailable. If enriching the table with ENA metadata, request explicit Portal API fields such as `run_accession,study_accession,library_layout` and verify that the project values are BioProject accessions.
+Both `sra` and `fastq` require the same Run accession list. Use one `SRR`, `ERR` or `DRR` accession per line; an optional `run_accession` header, blank lines and `#` comments are accepted. The workflow deduplicates entries without merging Runs belonging to the same BioSample.
 
-Resolve relative paths from the workflow's working directory. Use a separate `output_dir` for each independent dataset or test.
+```yaml
+input:
+  mode: sra
+  accessions: accessions.txt
+  fastq_dir: ""
+  fastq_map: ""
+  pair_policy: review
+metadata:
+  cache: ""
+  timeout: 30
+  retries: 3
+```
 
-## Site settings
+In `sra` mode, leave `fastq_dir` and `fastq_map` empty. In `fastq` mode, set exactly one of them. Relative configuration paths are resolved from the workflow's working directory. The [batch launcher](../workflow/batch-operations.md) resolves input locations and creates immutable configuration and profile snapshots for each batch.
 
-Copy [config.yaml](config.yaml) to an ignored local file such as `config/site.local.yaml`. The key settings are as follows.
+## Local FASTQ input
+
+Directory discovery recognizes `.fastq.gz` and `.fq.gz` files in either a flat directory or a Run-named subdirectory:
+
+```text
+fastq/
+├── SRR123_1.fastq.gz
+├── SRR123_2.fastq.gz
+└── ERR456/
+    └── ERR456.fastq.gz
+```
+
+For each listed Run, unnumbered files denote SE reads, and `_1` / `_2` denote R1 / R2. An unnumbered file alongside mates is recorded as ORPHAN. Conflicting files in both locations, duplicate roles and ambiguous assignments are reported rather than chosen arbitrarily. Runs outside the accession list are not included.
+
+For other filenames or explicit roles, supply a UTF-8 TSV through `input.fastq_map` or `--fastq-map`:
+
+```tsv
+run_accession	role	path
+SRR123	R1	reads/sample_forward.fastq.gz
+SRR123	R2	reads/sample_reverse.fastq.gz
+ERR456	SE	reads/single.fastq.gz
+```
+
+The required columns are `run_accession`, `role` and `path`. Supported roles are `SE`, `R1`, `R2` and `ORPHAN`. Relative file paths are resolved against the mapping table's directory. Use `ORPHAN`, rather than `SE`, for an unpaired file accompanying a pair. One physical FASTQ cannot supply multiple roles or requested Runs.
+
+Local files require no previous `validated.json` or downloader status. The workflow reads the original files, checks their full integrity, and creates its own validation records. It does not move, rename, modify, remove or copy the original FASTQs. Original files must remain available throughout analysis. Inputs inside the workflow's writable output tree are rejected after symlink resolution; use separate input and output locations. Missing or invalid local files produce terminal errors without invoking SRA retrieval or conversion.
+
+## Pairing policy
+
+The default `input.pair_policy: review` sends `R1_ONLY`, `R2_ONLY` and `PAIR_MISMATCH` to manual review. `r1_as_se` permits independently valid R1 reads from `R1_ONLY` or `PAIR_MISMATCH` to proceed as SE. R2-only input is never promoted automatically, and a structurally corrupt input is not repaired by this policy.
+
+The workflow preserves the observed layout, original FASTQ roles, effective analysis layout and downgrade reason. R1-as-SE receives SE PIMENTO screening, including original and reverse-complement `--merged` tests, and is staged with SE naming for saMBA without renaming the original file. Intact PE pairs remain PE. Orphans are reported independently and excluded from the normal PE analysis.
+
+## Metadata cache
+
+The shared checkpoint calls [fetch_metadata.py](../workflow/scripts/fetch_metadata.py) using ENA's fixed `run_accession,study_accession,library_layout` fields. Its normalized `work/metadata/runs.tsv` has these columns:
+
+```tsv
+run_accession	bioproject	library_layout
+SRR123	PRJNA456	PAIRED
+ERR456	PRJEB789	SINGLE
+```
+
+`metadata.cache` may point to a previously verified table in this format. The batch launcher accepts it through `--metadata-cache runs.tsv` and snapshots it. Cache columns may include additional fields, but the three required columns and every row must be valid and unambiguous. Library layout is `PAIRED`, `SINGLE` or blank. Only verified `PRJNA`, `PRJEB` or `PRJDB` values are accepted as BioProjects; an ENA response containing only an `SRP`, `ERP` or `DRP` Study accession is reported for resolution.
+
+A complete cache serves the requested list without network access. A partial cache queries only missing Runs. Successful queries are atomically saved in the workflow-owned `.runs.tsv.successful.tsv` sidecar, so retrying the metadata checkpoint preserves successes even if an interrupted declared output was removed. External cache files remain read-only. Conflicting caches or malformed tables stop the task; they are not silently overwritten or treated as sample QC failures.
+
+`metadata.timeout` is a positive finite request timeout in seconds. `metadata.retries` is the **total number of attempts**, from 1 to 10; the default is 3. Transient network errors, HTTP 429 and HTTP 5xx receive bounded backoff. Invalid accessions, malformed responses and unresolved Runs appear in `reports/metadata_failures.tsv` while resolved Runs continue. An input list remains required in both modes: the cache is not a third input mode.
+
+## Software and reference
+
+Copy [config.yaml](config.yaml) to an ignored file such as `config/site.local.yaml` and configure:
 
 | Setting | Purpose |
 | --- | --- |
-| `samples` | Input Run TSV path |
-| `output_dir` | Workflow-managed results root |
-| `download.min_free_gib` | Minimum free disk space checked before SRA retrieval, FASTQ conversion and saMBA analysis |
-| `download.max_size` | Limit passed to `prefetch --max-size`; `u` uses the toolkit's unlimited option |
-| `download.legacy_root` | Optional path to validated results from an earlier downloader |
-| `download.allow_legacy_missing` | Allow new retrieval for Runs absent from the legacy tree; review active legacy tasks before enabling |
-| `samba.source` | Local Git checkout containing the fixed upstream saMBA revision |
+| `output_dir` | Workflow-managed results root; the launcher sets `BATCH/workflow/` |
+| `download.min_free_gib` | Free-space guard before retrieval, conversion and saMBA analysis |
+| `download.max_size` | `prefetch --max-size` value; `u` means unlimited |
+| `samba.source` | Git checkout of the fixed upstream saMBA revision |
 | `samba.reference` | Complete SILVA 138.2 SSURef NR99 to-genus DADA2 training FASTA, gzip-compressed |
-| `samba.reference_sha256`, `samba.reference_md5` | Expected reference digests for identity checks, with at least one required |
-| `samba.commit` | Exact upstream saMBA commit used for the analysis |
-| `environments` | Optional per-stage Conda environment overrides |
+| `samba.reference_sha256`, `samba.reference_md5` | Expected reference digests; at least one is required |
+| `samba.commit` | Exact upstream commit used for analysis |
+| `environments` | Optional per-stage Conda overrides |
 
-Use the versioned upstream saMBA source and the full training file for an analysis intended to reproduce the documented method. The formatted SILVA 138.2 download associated with [Zenodo record 14169026](https://zenodo.org/records/14169026) lists MD5 `1764e2a36b4500ccb1c7d5261948a414`. For a local file, check the gzip stream and record the digest.
+The formatted [SILVA 138.2 release](https://zenodo.org/records/14169026) lists MD5 `1764e2a36b4500ccb1c7d5261948a414` for the full training file. Verify integrity and identity before analysis:
 
 ```bash
 gzip -t resources/silva_nr99_v138.2_toGenus_trainset.fa.gz
@@ -32,43 +91,37 @@ md5sum resources/silva_nr99_v138.2_toGenus_trainset.fa.gz
 sha256sum resources/silva_nr99_v138.2_toGenus_trainset.fa.gz
 ```
 
-The default per-stage Conda definitions are in [workflow/envs](../workflow/envs). With `--software-deployment-method conda`, environment overrides may reference installed names, absolute environment prefixes, or alternate environment YAML files. Use absolute paths for alternate YAML files to make their location unambiguous. Supported stages are `download`, `fastqc`, `pimento`, `samba`, `multiqc` and `python`. With deployment disabled, the executables must be available on the workflow process's `PATH`.
+With Conda deployment enabled, [stage environments](../workflow/envs) can be overridden by installed environment names, absolute prefixes, or alternate environment YAML files. Supported keys are `download`, `fastqc`, `pimento`, `samba`, `multiqc` and `python`. Use absolute paths for alternate YAML definitions. Wrapper environments require Python 3.11 or newer; an old Python 2 environment is unsuitable even when it contains FastQC. With `--no-conda`, the required executables must be available on the controller's `PATH`.
 
-## Resource limits
+## Resource budgets
 
-The [local profile](../profiles/local/config.yaml) sets CPU capacity and independent job limits for retrieval, conversion, FastQC, PIMENTO and saMBA. Copy it to an ignored directory under `profiles/site/` for host-specific values. Use Snakemake's `set-threads` to tune individual rules, for example `convert_fastq`, `pimento_std` and `samba_analysis`. Set `download.min_free_gib` to protect the volume and reserve additional disk space for concurrent conversion scratch files and growing outputs.
+The [default profile](../profiles/local/config.yaml) provides conservative generic settings. Copy it to an ignored directory under `profiles/site/` for site-specific limits. Check the host's allocation, CPU availability, memory, disk and operating policy before choosing values; [deployment tools](../deploy/README.md) collect observations without starting analyses.
 
-On shared Linux hosts, a prefix such as `nice -n 10 ionice -c 2 -n 7` sets inherited scheduling priorities when those commands are available.
+Snakemake `cores` limits total declared threads. `pre_cpu` limits the shared CPU budget for heavy pre-analysis rules, while stage slots separately bound retrieval, conversion, validation, FastQC and PIMENTO. saMBA has its own `samba_slots` limit and does not consume `pre_cpu`. Set rule thread allocations with `set-threads`; STD uses two threads. Main rules also request `mem_mb`, with saMBA estimates depending on group size. Leave headroom for other users, the operating system and measurement uncertainty.
 
-## Background operation
+saMBA analysis has scheduling priority over pre-analysis work, with project planning and asset preparation next. Priority does not preempt running tasks. CPU and memory budgets must therefore leave space for newly ready groups. Groups are scheduled individually as resources permit; no fixed rounds or artificial splitting of analysis groups are used.
 
-Open a persistent shell with `tmux new -s amplicon`, activate the controller, and start Snakemake with logging. Detach with `Ctrl-b d`.
+DADA2 receives the allocated thread count through `SAMBA_THREADS`; nested BLAS/OpenMP pools are restricted and RcppParallel receives the allocation. Core placement remains with the host scheduler. These settings and `mem_mb` are scheduling/program limits, **not OS-enforced CPU or memory quotas**. Observe actual process trees and disk I/O. On shared hosts, inherited `nice` / `ionice` priorities may be used according to site policy. If storage becomes saturated, reduce pre-analysis scan and conversion concurrency before increasing analysis concurrency.
 
-```bash
-mkdir -p logs
-set -o pipefail
-snakemake --profile profiles/local --software-deployment-method conda \
-  --configfile config/site.local.yaml 2>&1 | tee -a logs/snakemake.log
-```
+## Batch operation and retries
 
-Use `tail -f logs/snakemake.log` for progress and `tmux attach -t amplicon` to return. Enter `Ctrl-C` once in that session when stopping. Wait for Snakemake and its jobs to exit before resuming or reusing their output paths. The same invocation resumes existing jobs. Keep Snakemake's working-directory lock enabled. If a crash leaves a stale lock, verify that the original controller and its jobs are gone, then use `--unlock` with the same configuration before starting again.
-
-## Retrying a Run
-
-A retryable Run issue is written as a terminal or pending status to let independent work proceed. To rerun a recorded stage, target its status file and force the relevant rule, then repeat the full workflow invocation. Substitute the output root and a Run from the reports.
+Use [run_batch.sh](../run_batch.sh) for initialization, dry-run, background operation, status, stop, resume and targeted retries. Each batch owns its snapshots, results, logs and `.snakemake` state. Changed input or configuration requires a new batch; corrected Runs must be combined with the full intended group for new DADA2 analysis.
 
 ```bash
-snakemake --profile profiles/local --software-deployment-method conda \
-  --configfile config/site.local.yaml --forcerun retrieve_sra -- \
-  results/work/retrieve/SRR000001.json
-snakemake --profile profiles/local --software-deployment-method conda \
-  --configfile config/site.local.yaml
+bash run_batch.sh --batch study-a --runs accessions.txt --mode sra \
+  --config config/site.local.yaml --profile profiles/local --dry-run
+bash run_batch.sh --batch study-a --resume --background
+bash run_batch.sh --batch study-a --status
+bash run_batch.sh --batch study-a --stop
 ```
 
-For a conversion or validation retry, use `convert_fastq` with `work/convert/RUN.json` or `validate_fastq` with `work/validate/RUN.json`. A per-file FastQC or PIMENTO report can be retried by targeting its status path with the corresponding rule. Resolve environmental failures before retrying stage jobs.
+The launcher serializes controllers sharing a results root through an OS lock. For different results roots sharing one allocation, initialize every batch with the same absolute `--site-lock` path. Do not bypass this protection by starting additional independent controllers.
 
-To retry an unchanged saMBA group after resolving an error, force `samba_analysis` against the signed group's `status.json`. Repeat the full workflow to refresh summary reports.
+After fixing a Run-specific issue, use a targeted retry; this reruns recorded failed stages and then refreshes downstream decisions and summaries. Successful stages are not evidence that a recorded `ERROR` or `REVIEW` was accepted.
 
-## Existing FASTQs
+```bash
+bash run_batch.sh --batch study-a --retry SRR123:metadata --background
+bash run_batch.sh --batch study-a --retry SRR123:validate --background
+```
 
-Point `download.legacy_root` to the older run directory and keep the new output root separate. The adapter checks recognized validation records and revalidates the compressed FASTQ contents, layout and file fingerprints before adoption. A missing or unreadable legacy record is reported for follow-up. Keep the legacy tree and its lock in place during inspection. Accepted reads are reused by the new workflow. [Legacy handling and QC status](../workflow/documentation.md)
+Run these examples separately, waiting for the preceding controller to exit. See [batch operations](../workflow/batch-operations.md) for exact stage/role selectors, status interpretation, immutable snapshots and safe stopping. Never delete lock files to bypass an active controller.

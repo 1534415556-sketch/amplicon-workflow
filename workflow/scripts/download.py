@@ -62,31 +62,55 @@ def inspect_fastqs(run, directory, published_at=None):
 
     single = set(files) == {plain}
     roles = {plain: "SE" if single else "ORPHAN", r1: "R1", r2: "R2"}
-    checks = []
-    counts = {}
-    for name, path in sorted(files.items()):
+    return inspect_inventory(run, [(roles[name], path) for name, path in sorted(files.items())], published_at)
+
+
+def inspect_inventory(run, entries, published_at=None):
+    """Shared full validation for converted files and arbitrary read-only local paths."""
+    checks, counts = [], {}
+    for role, path in entries:
         before = file_metadata(path)
         reads = fastq_reads(path)
         digest = sha256(path)
         after = file_metadata(path)
         if before != after:
             raise InvalidFastq(f"{path}: changed during FASTQ validation")
-        counts[name] = reads
-        checks.append({
-            "role": roles[name],
-            "path": str(((published_at or directory) / name).absolute()),
-            "reads": reads,
-            "sha256": digest,
-            **after,
-        })
-
-    if single:
+        counts[role] = reads
+        checks.append({"role": role, "original_role": role,
+                       "path": str(((published_at / path.name) if published_at else path).absolute()),
+                       "reads": reads, "sha256": digest, **after})
+    if set(counts) == {"SE"}:
         return "SE", checks
-    if r1 in files and r2 in files:
-        if counts[r1] != counts[r2]:
+    if "R1" in counts and "R2" in counts:
+        if counts["R1"] != counts["R2"]:
             return "PAIR_MISMATCH", checks
-        return ("PE_WITH_ORPHAN" if plain in files else "PE"), checks
-    return ("R1_ONLY" if r1 in files else "R2_ONLY"), checks
+        return ("PE_WITH_ORPHAN" if "ORPHAN" in counts else "PE"), checks
+    if "R1" in counts:
+        return "R1_ONLY", checks
+    if "R2" in counts:
+        return "R2_ONLY", checks
+    return "INCOMPLETE", checks
+
+
+def select_layout(details, policy="review"):
+    actual = details["actual_layout"]
+    details["pairing_reason"] = ""
+    if actual in {"R1_ONLY", "PAIR_MISMATCH"} and policy == "r1_as_se":
+        details.update(effective_layout="SE", selected_roles=["R1"],
+                       ignored_roles=[file["role"] for file in details["files"] if file["role"] != "R1"],
+                       pairing_reason=actual.lower())
+        return "PASS", "r1_as_se", f"Valid R1 selected as SE under pair_policy=r1_as_se ({actual})"
+    if actual == "SE":
+        if details["reported_layout"] == "PAIRED":
+            return "REVIEW", "paired_archive_without_mates", "Archive reports PAIRED but only an unnumbered SE FASTQ is present"
+        details.update(effective_layout="SE", selected_roles=["SE"])
+    elif actual in {"PE", "PE_WITH_ORPHAN"}:
+        details.update(effective_layout="PE", selected_roles=["R1", "R2"],
+                       ignored_roles=["ORPHAN"] if actual == "PE_WITH_ORPHAN" else [])
+    else:
+        details["pairing_reason"] = actual.lower()
+        return "REVIEW", actual.lower(), "No complete equal-count PE pair or eligible SE input"
+    return "PASS", ("valid_fastq_orphan_excluded" if actual == "PE_WITH_ORPHAN" else "valid_fastq"), ""
 
 
 def cache_observation(cache_root, run, validation_path):
@@ -224,6 +248,12 @@ def retrieve(run, root, legacy, allow_legacy_missing, minimum, max_size, log):
 
     sra_dir = root / "sra" / run
     sra_dir.parent.mkdir(parents=True, exist_ok=True)
+    marker = sra_dir / ".workflow-owner.json"
+    if sra_dir.exists() and (sra_dir.is_symlink() or not marker.is_file() or
+                             read_json(marker) != {"run_accession": run, "owner": str(root.resolve())}):
+        return record(stage, "ERROR", "unowned_sra_directory", log, error_detail=str(sra_dir))
+    sra_dir.mkdir(parents=True, exist_ok=True)
+    write_json(marker, {"run_accession": run, "owner": str(root.resolve())})
     versions = {tool: tool_version(tool, log) for tool in ("prefetch", "vdb-validate")}
     try:
         command(["prefetch", "--max-size", max_size, "-O", sra_dir, run], log)
@@ -301,7 +331,7 @@ def validation_details(reported_layout):
     }
 
 
-def validate(run, project, root, legacy, reported_layout, retrieval, conversion, log):
+def validate(run, project, root, legacy, reported_layout, retrieval, conversion, log, pair_policy="review"):
     stage = "fastq_validation"
     details = validation_details(reported_layout)
     if retrieval["status"] != "PASS":
@@ -350,7 +380,8 @@ def validate(run, project, root, legacy, reported_layout, retrieval, conversion,
             if (
                 not isinstance(manifest, dict)
                 or manifest.get("actual_layout") != actual
-                or manifest.get("files") != files
+                or [{**item, "original_role": item.get("original_role", item["role"])}
+                    for item in manifest.get("files", [])] != files
             ):
                 raise InvalidFastq(f"{candidate}: files have changed since validation")
     except (ValueError, OSError) as exc:
@@ -365,47 +396,29 @@ def validate(run, project, root, legacy, reported_layout, retrieval, conversion,
         return record(stage, "ERROR", "fastq_validation_failed", log, error_detail=str(exc), **details)
 
     details.update(actual_layout=actual, files=files)
-    reported_pair_without_mates = reported_layout == "PAIRED" and actual == "SE"
-    if actual == "SE" and not reported_pair_without_mates:
-        details.update(effective_layout="SE", selected_roles=["SE"])
-    elif actual in {"PE", "PE_WITH_ORPHAN"}:
-        details.update(effective_layout="PE", selected_roles=["R1", "R2"])
-        if actual == "PE_WITH_ORPHAN":
-            details["ignored_roles"] = ["ORPHAN"]
+    status, reason, detail = select_layout(details, pair_policy)
     if source == "converted":
         cache.parent.mkdir(exist_ok=True)
         write_json(candidate / "validated.json", {"actual_layout": actual, "files": files})
         candidate.rename(cache)
 
-    if reported_pair_without_mates:
-        return record(
-            stage, "REVIEW", "paired_archive_without_mates", log,
-            error_detail="Archive reports PAIRED, but split-3 produced only the unnumbered FASTQ",
-            **details,
-        )
-    if not details["effective_layout"]:
-        counts = ", ".join(f"{file['role']}={file['reads']} reads" for file in files)
-        return record(
-            stage, "REVIEW", actual.lower(), log,
-            error_detail=f"Split-3 FASTQ did not produce a complete equal-count pair ({counts})",
-            **details,
-        )
+    if status != "PASS":
+        return record(stage, status, reason, log, error_detail=detail, **details)
     sra_dir = root / "sra" / run
-    if source != "legacy" and sra_dir.is_dir():
+    if source != "legacy" and sra_dir.is_dir() and not sra_dir.is_symlink() and (sra_dir / ".workflow-owner.json").is_file() and read_json(sra_dir / ".workflow-owner.json") == {"run_accession": run, "owner": str(root.resolve())}:
         try:
             shutil.rmtree(sra_dir)
         except OSError as exc:
             # The verified FASTQs are safe to analyze if an archive could not be removed.
             append_log(log, f"Could not remove the validated Run's SRA archive: {exc}")
             details["sra_cleanup_error"] = str(exc)
-    reason = "valid_fastq_orphan_excluded" if actual == "PE_WITH_ORPHAN" else "valid_fastq"
-    return record(stage, "PASS", reason, log, **details)
+    return record(stage, "PASS", reason, log, error_detail=detail, **details)
 
 
 def main(snakemake):
     run = snakemake.wildcards.run
     root = Path(snakemake.params.cache_root).absolute()
-    legacy = Path(snakemake.params.legacy_root).resolve() if snakemake.params.legacy_root else None
+    legacy = Path(getattr(snakemake.params, "legacy_root", "")).resolve() if getattr(snakemake.params, "legacy_root", "") else None
     if legacy and not legacy.is_dir():
         raise FileNotFoundError(f"Legacy download root is not a directory: {legacy}")
     owner = root.resolve()
@@ -424,7 +437,7 @@ def main(snakemake):
         append_log(log, f"{step}: {run}")
         if step == "retrieve":
             result = retrieve(
-                run, root, legacy, snakemake.params.allow_legacy_missing,
+                run, root, legacy, getattr(snakemake.params, "allow_legacy_missing", False),
                 snakemake.params.minimum, snakemake.params.max_size, log,
             )
         elif step == "convert":
@@ -432,10 +445,16 @@ def main(snakemake):
                 run, root, read_json(snakemake.input.retrieval), snakemake.params.minimum,
                 snakemake.threads, log,
             )
+        elif step == "validate_local":
+            from local_fastq import validate_local
+            result = validate_local(run, snakemake.params.project, snakemake.params.reported_layout,
+                                    snakemake.params.settings, snakemake.params.output_root,
+                                    snakemake.params.allowed_runs, log)
         else:
             result = validate(
                 run, snakemake.params.project, root, legacy, snakemake.params.reported_layout,
-                read_json(snakemake.input.retrieval), read_json(snakemake.input.conversion), log,
+                read_json(snakemake.input.retrieval[0]), read_json(snakemake.input.conversion[0]), log,
+                getattr(snakemake.params, "pair_policy", "review"),
             )
         append_log(log, f"{result['status']} {result['reason']} {result.get('error_detail', '')}".rstrip())
         write_json(output, result)

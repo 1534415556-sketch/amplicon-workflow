@@ -6,19 +6,20 @@ from common import read_json, record, write_json
 
 
 def aggregate(records):
-    for status in ("ERROR", "PENDING", "REVIEW"):
+    for status in ("ERROR", "PENDING", "REVIEW", "NOT_RUN"):
         if any(item["status"] == status for item in records):
             return status
     return "PASS"
 
 
-def decide_file(fastqc, primer, role, log):
+def decide_file(fastqc, primer, role, log, single_end=None):
+    single_end = role == "SE" if single_end is None else single_end
     fastqc = read_json(fastqc)
     screens = [fastqc, *map(read_json, primer)]
     status = aggregate(screens)
     std = [item for item in screens if item["stage"] == "pimento_std"]
     atp = next((item for item in screens if item["stage"] == "pimento_atp"), None)
-    if fastqc["status"] == "PASS" and (len(std) != (2 if role == "SE" else 1) or atp is None):
+    if fastqc["status"] == "PASS" and (len(std) != (2 if single_end else 1) or atp is None):
         raise ValueError("PIMENTO rule did not return the required screening results")
     candidate = (
         bool(std)
@@ -61,6 +62,8 @@ def decide_run(validation, decisions, sample, log):
         effective_layout=validation["effective_layout"], selected_roles=selected,
         files=validation["files"], file_decisions=files, failures=failures,
         validation_status=validation["status"], source=validation.get("source", ""),
+        ignored_roles=validation.get("ignored_roles", []), pairing_reason=validation.get("pairing_reason", ""),
+        missing_files=validation.get("missing_files", []),
     )
 
 
@@ -69,7 +72,7 @@ if "snakemake" in globals():
     log.parent.mkdir(parents=True, exist_ok=True)
     if snakemake.rule == "decide_file":
         result = decide_file(snakemake.input.fastqc, snakemake.input.pimento,
-                             snakemake.wildcards.role, log)
+                             snakemake.wildcards.role, log, snakemake.params.single_end)
     else:
         result = decide_run(snakemake.input.validation, snakemake.input.files,
                             snakemake.params.sample, log)

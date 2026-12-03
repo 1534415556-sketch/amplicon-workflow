@@ -1,4 +1,5 @@
 rule pimento_version:
+    priority: 90
     output:
         status=path("work/pimento-version.json"),
     params:
@@ -8,6 +9,8 @@ rule pimento_version:
     threads: 1
     resources:
         pimento_slots=1,
+        pre_cpu=lambda wc, threads: threads,
+        mem_mb=2048,
     conda:
         env("pimento")
     script:
@@ -15,6 +18,7 @@ rule pimento_version:
 
 
 rule pimento_std:
+    priority: preprocessing_priority
     input:
         fastq=fastq_input,
         fastqc=lambda wc: fastqc_path(wc),
@@ -31,6 +35,8 @@ rule pimento_std:
     threads: 2
     resources:
         pimento_slots=1,
+        pre_cpu=lambda wc, threads: threads,
+        mem_mb=2048,
     conda:
         env("pimento")
     script:
@@ -38,6 +44,7 @@ rule pimento_std:
 
 
 rule pimento_atp:
+    priority: preprocessing_priority
     input:
         fastq=fastq_input,
         fastqc=lambda wc: fastqc_path(wc),
@@ -52,6 +59,8 @@ rule pimento_atp:
     threads: 1
     resources:
         pimento_slots=1,
+        pre_cpu=lambda wc, threads: threads,
+        mem_mb=2048,
     conda:
         env("pimento")
     script:

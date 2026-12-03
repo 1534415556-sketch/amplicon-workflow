@@ -1,13 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="310" viewBox="0 0 1280 310" role="img" aria-labelledby="title desc">
   <title id="title">Amplicon sequencing workflow</title>
-  <desc id="desc">Public 16S rRNA gene datasets. A typographic header with an abstract sequence motif.</desc>
+  <desc id="desc">Public 16S rRNA gene datasets with SRA accession and local FASTQ input routes. This typographic overview is not a dependency graph; the native Snakemake graphs document the DAG.</desc>
   <rect width="1280" height="310" rx="16" fill="#f2f7f8"/>
   <path d="M0 294H1280V310H0Z" fill="#167d8d"/>
   <g font-family="Arial, Helvetica, sans-serif">
     <text x="52" y="58" fill="#167d8d" font-size="15" font-weight="700" letter-spacing="2.2">PUBLIC 16S rRNA GENE DATASETS</text>
     <text x="48" y="130" fill="#172d3f" font-size="57" font-weight="700" letter-spacing="-1.4">Amplicon sequencing</text>
     <text x="48" y="194" fill="#172d3f" font-size="57" font-weight="700" letter-spacing="-1.4">workflow</text>
-    <text x="52" y="252" fill="#526477" font-size="20">SRA retrieval · Read screening · Study-level profiling</text>
+    <text x="52" y="248" fill="#526477" font-size="20">SRA or local FASTQs · Read screening · Study-level profiling</text>
+    <text x="52" y="277" fill="#526477" font-size="13">Overview · See the native Snakemake graphs for task dependencies</text>
   </g>
   <g transform="translate(866 40)" fill="none" stroke-linecap="round">
     <path d="M0 24H290M0 76H290M0 128H290M0 180H290" stroke="#dce7eb" stroke-width="2"/>

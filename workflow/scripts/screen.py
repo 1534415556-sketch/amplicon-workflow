@@ -145,7 +145,7 @@ def run_standard(fastq, reports, log_path, mode, threads):
         with tempfile.TemporaryDirectory(prefix="rc-", dir=reports) as scratch:
             reverse = Path(scratch) / "reverse_complement.fastq.gz"
             command(
-                ["seqkit", "seq", "-r", "-p", "-t", str(min(threads, 2)), "-o",
+                ["seqkit", "seq", "-r", "-p", "-j", str(min(threads, 2)), "-o",
                  str(reverse), str(fastq)],
                 log_path, cwd=reports,
             )

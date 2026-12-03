@@ -1,6 +1,6 @@
 usage:
   mandatory-flags:
-    desc: Supply a run TSV, a fixed saMBA Git checkout, and the SILVA 138.2 training reference in the configuration.
+    desc: Supply a Run accession list, SRA or local FASTQ input mode, a fixed saMBA checkout, and the SILVA 138.2 reference.
     flags: --configfile config/site.local.yaml
   software-stack-deployment:
     conda: true

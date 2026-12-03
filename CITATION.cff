@@ -12,6 +12,7 @@ keywords:
   - Snakemake
   - reproducibility
 abstract: >-
-  A Snakemake workflow for SRA retrieval, FASTQ validation, adapter and primer
+  A Snakemake workflow for ENA metadata retrieval, SRA or local FASTQ input,
+  FASTQ validation, adapter and primer
   screening, and study-level taxonomic profiling of public 16S rRNA gene
   amplicon datasets.

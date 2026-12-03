@@ -10,6 +10,7 @@ from xml.sax.saxutils import escape
 
 HERE = Path(__file__).resolve().parent
 LABELS = {
+    "prepare_metadata": "Resolve ENA metadata",
     "retrieve_sra": "Retrieve SRA",
     "convert_fastq": "Convert FASTQ",
     "validate_fastq": "Validate reads & layout",
@@ -29,7 +30,7 @@ LABELS = {
     "all": "Workflow complete",
 }
 STAGES = {
-    "retrieval": ({"retrieve_sra", "convert_fastq", "validate_fastq"}, "#edf6fc", "#3682ae"),
+    "retrieval": ({"prepare_metadata", "retrieve_sra", "convert_fastq", "validate_fastq"}, "#edf6fc", "#3682ae"),
     "screening": ({"fastqc", "pimento_version", "pimento_std", "pimento_atp", "decide_file", "decide_run"}, "#eaf6f2", "#278674"),
     "analysis": ({"samba_assets", "plan_project", "samba_analysis", "collect_project"}, "#fff6e8", "#b27c27"),
 }
@@ -67,6 +68,7 @@ def main():
     parser.add_argument("--source", type=Path, default=HERE / "rulegraph.dot")
     parser.add_argument("--output", type=Path, default=HERE / "rulegraph.svg")
     parser.add_argument("--dot", default="dot", help="Graphviz dot executable")
+    parser.add_argument("--title", default="Amplicon workflow: native Snakemake rule graph")
     parser.add_argument("--style-only", action="store_true", help="Write styled DOT instead of SVG")
     args = parser.parse_args()
     styled = style(args.source.read_text())
@@ -75,7 +77,7 @@ def main():
         return
     result = subprocess.run([args.dot, "-Tsvg"], input=styled, text=True, capture_output=True, check=True)
     svg = result.stdout
-    svg = re.sub(r'<title>.*?</title>', '<title>Amplicon workflow: native Snakemake rule graph</title>', svg, count=1)
+    svg = re.sub(r'<title>.*?</title>', lambda match: f'<title>{escape(args.title)}</title>', svg, count=1)
     svg = svg.replace('<svg ', '<svg role="img" ', 1)
     args.output.write_text(svg)
 

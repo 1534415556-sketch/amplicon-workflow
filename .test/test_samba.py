@@ -3,7 +3,6 @@
 import gzip
 import hashlib
 from pathlib import Path
-import subprocess
 import sys
 from types import SimpleNamespace
 
@@ -49,8 +48,10 @@ def test_patch_preserves_scientific_settings():
 
 
 def test_reference_can_be_pinned_with_sha256_only(tmp_path, monkeypatch):
-    code = f"{samba.DROP_ORIGINAL}\ntest_call(multithread=TRUE)\n".encode()
-    monkeypatch.setattr(samba, "source_blobs", lambda source, commit: {name: code for name in samba.UPSTREAM_FILES})
+    code = f"{samba.FILTER_ORIGINAL}\n{samba.DROP_ORIGINAL}\ntest_call(multithread=TRUE)\n".encode()
+    files = {name: code for name in samba.UPSTREAM_FILES}
+    files[samba.ANALYSIS_SHELL] = samba.RERUN_ORIGINAL.encode()
+    monkeypatch.setattr(samba, "source_blobs", lambda source, commit: files)
     monkeypatch.setattr(samba, "verify_runtime_versions", lambda log_path: samba.R_VERSIONS)
     reference = tmp_path / "reference.gz"
     reference.write_bytes(gzip.compress(b">Taxonomy\nACGT\n", mtime=0))
@@ -62,6 +63,8 @@ def test_reference_can_be_pinned_with_sha256_only(tmp_path, monkeypatch):
     marker = tmp_path / "assets.json"
     samba.check_assets(settings, marker, tmp_path / "samba.log")
     assert read_json(marker)["reference_sha256"] == checksum
+    assert read_json(marker)["patch_revision"] == samba.PATCH_REVISION
+    assert set(read_json(marker)["patched_files"]) == set(samba.UPSTREAM_FILES)
     settings["reference_sha256"] = "b" * 64
     with pytest.raises(RuntimeError, match="Reference SHA-256"):
         samba.check_assets(settings, marker, tmp_path / "samba.log")
@@ -117,11 +120,34 @@ def test_reports_all_run_losses_when_filtering_stops_dada2(tmp_path):
     assert {item["reason"] for item in status["sample_losses"]} == {"dada2_no_reads_passed_filter"}
 
 
-@pytest.mark.skipif(not hasattr(samba.os, "sched_getaffinity") or not samba.shutil.which("taskset"),
-                    reason="Linux taskset is unavailable")
-def test_affinity_inherits_thread_ceiling():
-    args, threads = samba.limit_cpus(
-        [sys.executable, "-c", "import os; print(len(os.sched_getaffinity(0)))"], 2, "a" * 64
+def test_fallback_failure_uses_rerun_log_without_losing_first_attempt(tmp_path):
+    write_study(tmp_path, "PE")
+    initial = tmp_path / "logs" / "dada2.log"
+    rerun = tmp_path / "logs" / "dada2_rerun.log"
+    initial.write_text("PE finished but failed project QC\n")
+    rerun.write_text("No reads passed the filter. Please revisit your filtering parameters.\n")
+    write_qc(tmp_path / "logs" / "QC_report.log", first="FALSE")
+    status = samba.inspect_analysis(tmp_path, "PE", {"SRR123"}, "samba.log", 0)
+    assert status["status"] == "ERROR"
+    assert status["sample_losses"][0]["log_path"] == str(rerun)
+    assert initial.read_text() == "PE finished but failed project QC\n"
+
+
+def test_fallback_preserves_native_outputs_and_uses_se_tracking(tmp_path):
+    write_study(tmp_path, "SE")
+    tracking = tmp_path / "01.dada2"
+    (tracking / "track_reads_through_pipeline.tsv").write_text(
+        "input\tfiltered\tdenoisedF\tdenoisedR\tmerged\tnochim\nSRR999\t10\t10\t9\t9\t9\t8\n"
     )
-    assert 1 <= threads <= 2
-    assert int(subprocess.check_output(args, text=True)) == threads
+    native = [tracking / name for name in (
+        "PE_taxonomy.rds", "PE_seqtab_nochim.rds", "environment.RData",
+        "SE_taxonomy.rds", "SE_seqtab_nochim.rds", "SE_environment.RData",
+    )]
+    for path in native:
+        path.write_bytes(b"native-output-placeholder")
+    write_qc(tmp_path / "logs" / "QC_report.log", first="FALSE")
+    write_qc(tmp_path / "logs" / "QC_report_rerun.log")
+    status = samba.inspect_analysis(tmp_path, "PE", {"SRR123"}, "samba.log", 0)
+    assert status["status"] == "PASS"
+    assert status["tracking_path"].endswith("SE_track_reads_through_pipeline.tsv")
+    assert all(path.read_bytes() == b"native-output-placeholder" for path in native)

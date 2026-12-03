@@ -4,21 +4,48 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Install the test runner
-        run: python -m pip install snakemake==9.27.0 pytest==8.3.5
+        run: python -m pip install snakemake==9.27.0 pytest==8.3.5 PyYAML==6.0.4
       - name: Check source syntax
         run: |
-          python -m compileall -q workflow/scripts .test
+          python -m compileall -q workflow/scripts deploy .test
+          bash -n run_batch.sh
+          bash -n deploy/deploy_commit.sh
           git ls-files -z '*.sh' | xargs -r -0 -n 1 bash -n
       - name: Lint Snakemake rules
-        run: snakemake --snakefile workflow/Snakefile --lint
-      - name: Exercise the DAG and workflow branches
-        run: python -m pytest -q .test
+        run: |
+          snakemake --snakefile workflow/Snakefile --lint \
+            --runtime-source-cache-path "$RUNNER_TEMP/lint-source-cache"
+      - name: Validate the initial metadata checkpoint DAG
+        run: |
+          snakemake --snakefile workflow/Snakefile --cores 2 --dry-run \
+            --runtime-source-cache-path "$RUNNER_TEMP/dry-run-source-cache" \
+            2>&1 | tee "$RUNNER_TEMP/initial-dag.txt"
+          python -c 'import os, pathlib; assert "prepare_metadata" in pathlib.Path(os.environ["RUNNER_TEMP"], "initial-dag.txt").read_text()'
+          test ! -e results/work/metadata/status.json
+      - name: Run all offline tests, including native scheduler simulations
+        run: |
+          python -m pytest -q .test \
+            --basetemp="$RUNNER_TEMP/amplicon-tests" \
+            --junitxml="$RUNNER_TEMP/amplicon-tests.xml"
+      - name: Retain check summaries
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: workflow-checks
+          path: |
+            ${{ runner.temp }}/amplicon-tests.xml
+            ${{ runner.temp }}/initial-dag.txt
+          if-no-files-found: ignore

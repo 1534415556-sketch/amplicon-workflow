@@ -1,0 +1,49 @@
+digraph snakemake_dag {
+    graph[bgcolor=white, margin=0];
+    node[shape=box, style=rounded, fontname=sans,                 fontsize=10, penwidth=2];
+    edge[penwidth=2, color=grey];
+	0[label = "prepare_metadata", color = "0.39 0.6 0.85", style="rounded"];
+	1[label = "samba_assets", color = "0.51 0.6 0.85", style="rounded"];
+	2[label = "summarize_qc", color = "0.59 0.6 0.85", style="rounded"];
+	3[label = "decide_run", color = "0.12 0.6 0.85", style="rounded"];
+	4[label = "summarize_analysis", color = "0.55 0.6 0.85", style="rounded"];
+	5[label = "collect_project", color = "0.04 0.6 0.85", style="rounded"];
+	6[label = "multiqc", color = "0.20 0.6 0.85", style="rounded"];
+	7[label = "all", color = "0.00 0.6 0.85", style="rounded"];
+	8[label = "validate_fastq", color = "0.63 0.6 0.85", style="rounded"];
+	9[label = "plan_project", color = "0.35 0.6 0.85", style="rounded"];
+	10[label = "fastqc", color = "0.16 0.6 0.85", style="rounded"];
+	11[label = "decide_file", color = "0.08 0.6 0.85", style="rounded"];
+	12[label = "pimento_std", color = "0.27 0.6 0.85", style="rounded"];
+	13[label = "pimento_version", color = "0.31 0.6 0.85", style="rounded"];
+	14[label = "pimento_atp", color = "0.24 0.6 0.85", style="rounded"];
+	15[label = "samba_analysis", color = "0.47 0.6 0.85", style="rounded"];
+	3 -> 2
+	0 -> 2
+	11 -> 3
+	8 -> 3
+	3 -> 4
+	0 -> 4
+	5 -> 4
+	9 -> 5
+	15 -> 5
+	3 -> 6
+	0 -> 7
+	4 -> 7
+	2 -> 7
+	6 -> 7
+	0 -> 8
+	3 -> 9
+	1 -> 9
+	8 -> 10
+	12 -> 11
+	10 -> 11
+	8 -> 11
+	14 -> 11
+	13 -> 12
+	10 -> 12
+	13 -> 14
+	10 -> 14
+	9 -> 15
+	1 -> 15
+}

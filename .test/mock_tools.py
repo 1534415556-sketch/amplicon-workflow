@@ -184,9 +184,10 @@ def pimento():
 
 
 def seqkit():
-    if version("seqkit v2.10.0"):
+    if version("seqkit v2.10.1"):
         return
     assert ARGS[0] == "seq" and "-r" in ARGS and "-p" in ARGS
+    assert opt("-j") in {"1", "2"} and "-t" not in ARGS
     source = Path(ARGS[-1])
     destination = Path(opt("-o"))
     with gzip.open(source, "rt") as inp, gzip.open(destination, "wt") as out:
@@ -214,8 +215,8 @@ def rscript():
 
 
 def samba():
-    if hasattr(os, "sched_getaffinity"):
-        assert len(os.sched_getaffinity(0)) <= int(os.environ["SAMBA_THREADS"])
+    assert int(os.environ["SAMBA_THREADS"]) > 0
+    assert os.environ["OMP_NUM_THREADS"] == "1"
     analysis = Path(opt("-o"))
     lines = Path(opt("-i")).read_text().splitlines()
     assert ARGS.count("-a") == 1 and "-c" not in ARGS
@@ -241,6 +242,7 @@ def samba():
     (logs / "QC_report.log").write_text(qc_fail if fail or fallback else qc_pass)
     if fallback:
         (logs / "QC_report_rerun.log").write_text(qc_pass)
+        (logs / "dada2_rerun.log").write_text("mock SE rerun\n")
     (logs / "dada2.log").write_text("mock DADA2\n")
     survived = [run for run in members if run != "SRR141"]
     if "SRR145" not in members:

@@ -96,3 +96,24 @@ def test_version_mismatch_is_a_system_failure(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="Expected PIMENTO 1.0.3"):
         screen.check_pimento_version(output, tmp_path / "version.log")
     assert not output.exists()
+
+
+@pytest.mark.parametrize("threads", [1, 2])
+def test_reverse_complement_uses_seqkit_thread_flag_and_preserves_pimento_flag(tmp_path, monkeypatch, threads):
+    calls = []
+
+    def execute(args, log_path, *, cwd):
+        calls.append(list(args))
+
+    monkeypatch.setattr(screen, "command", execute)
+    monkeypatch.setattr(screen, "parse_std", lambda reports, log: {"std_positive": False})
+    original = tmp_path / "input.fastq.gz"
+    screen.run_standard(original, tmp_path, tmp_path / "pimento.log", "rc_merged", threads)
+    seqkit, pimento = calls
+    assert seqkit[:4] == ["seqkit", "seq", "-r", "-p"]
+    assert seqkit[seqkit.index("-j") + 1] == str(threads)
+    assert "-t" not in seqkit
+    assert pimento[pimento.index("-t") + 1] == str(threads)
+    assert pimento[pimento.index("-m") + 1] == "0.50" and "--merged" in pimento
+    assert seqkit[-1] == str(original)
+    assert pimento[pimento.index("-i") + 1] != str(original)

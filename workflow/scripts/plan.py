@@ -8,7 +8,7 @@ from common import read_json, write_json
 
 
 def plan_project(project, runs, assets):
-    decisions = list(map(read_json, runs))
+    decisions = sorted(map(read_json, runs), key=lambda item: item["run_accession"])
     method = {
         key: value for key, value in read_json(assets).items()
         if key not in {"source", "reference", "reference_stat"}
@@ -19,7 +19,12 @@ def plan_project(project, runs, assets):
         members = [
             {
                 "run_accession": item["run_accession"],
-                "files": [file for file in item["files"] if file["role"] in item["selected_roles"]],
+                "actual_layout": item["actual_layout"],
+                "reported_layout": item["reported_layout"],
+                "pairing_reason": item.get("pairing_reason", ""),
+                "files": [{**file, "original_role": file.get("original_role", file["role"]),
+                           "role": "SE" if layout == "SE" else file["role"]}
+                          for file in item["files"] if file["role"] in item["selected_roles"]],
             }
             for item in decisions
             if item["status"] == "PASS" and item["effective_layout"] == layout

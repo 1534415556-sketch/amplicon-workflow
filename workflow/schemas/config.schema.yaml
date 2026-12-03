@@ -1,52 +1,128 @@
 $schema: https://json-schema.org/draft/2020-12/schema
 type: object
 additionalProperties: false
-required: [samples, output_dir, download, samba, environments]
+required:
+- input
+- metadata
+- output_dir
+- download
+- samba
+- environments
 properties:
-  samples:
-    type: string
-    minLength: 1
-    description: Run metadata TSV with distinct SRA accessions.
   output_dir:
     type: string
     minLength: 1
     description: Workflow output and log root.
   download:
     type: object
-    description: SRA limits and read-only adoption of previous FASTQ files.
+    description: SRA download and disk protection settings.
     additionalProperties: false
-    required: [min_free_gib, legacy_root, allow_legacy_missing, max_size]
+    required:
+    - min_free_gib
+    - max_size
     properties:
-      min_free_gib: {type: number, minimum: 0}
-      legacy_root: {type: string}
-      allow_legacy_missing: {type: boolean}
+      min_free_gib:
+        type: number
+        minimum: 0
       max_size:
         type: string
-        pattern: '^(u|[1-9][0-9]*[kKmMgGtT]?)$'
+        pattern: ^(u|[1-9][0-9]*[kKmMgGtT]?)$
   samba:
     type: object
     description: Pinned saMBA checkout and local SILVA training FASTA.
     additionalProperties: false
-    required: [source, reference, reference_md5, reference_sha256, commit]
+    required:
+    - source
+    - reference
+    - reference_md5
+    - reference_sha256
+    - commit
     properties:
-      source: {type: string, minLength: 1}
-      reference: {type: string, minLength: 1}
-      reference_md5: {type: string, pattern: '^([a-f0-9]{32})?$'}
-      reference_sha256: {type: string, pattern: '^([a-f0-9]{64})?$'}
-      commit: {type: string, pattern: '^[a-f0-9]{40}$'}
+      source:
+        type: string
+        minLength: 1
+      reference:
+        type: string
+        minLength: 1
+      reference_md5:
+        type: string
+        pattern: ^([a-f0-9]{32})?$
+      reference_sha256:
+        type: string
+        pattern: ^([a-f0-9]{64})?$
+      commit:
+        type: string
+        pattern: ^[a-f0-9]{40}$
     anyOf:
-      - properties:
-          reference_md5: {minLength: 32}
-      - properties:
-          reference_sha256: {minLength: 64}
+    - properties:
+        reference_md5:
+          minLength: 32
+    - properties:
+        reference_sha256:
+          minLength: 64
   environments:
     type: object
-    description: Optional pre-existing Conda environments or alternative environment files.
+    description: Optional pre-existing Conda environments or alternative environment
+      files.
     additionalProperties: false
     properties:
-      download: {type: string, minLength: 1}
-      fastqc: {type: string, minLength: 1}
-      pimento: {type: string, minLength: 1}
-      samba: {type: string, minLength: 1}
-      multiqc: {type: string, minLength: 1}
-      python: {type: string, minLength: 1}
+      download:
+        type: string
+        minLength: 1
+      fastqc:
+        type: string
+        minLength: 1
+      pimento:
+        type: string
+        minLength: 1
+      samba:
+        type: string
+        minLength: 1
+      multiqc:
+        type: string
+        minLength: 1
+      python:
+        type: string
+        minLength: 1
+  input:
+    type: object
+    additionalProperties: false
+    required:
+    - mode
+    - accessions
+    - fastq_dir
+    - fastq_map
+    - pair_policy
+    properties:
+      mode:
+        enum:
+        - sra
+        - fastq
+      accessions:
+        type: string
+        minLength: 1
+      fastq_dir:
+        type: string
+      fastq_map:
+        type: string
+      pair_policy:
+        enum:
+        - review
+        - r1_as_se
+  metadata:
+    type: object
+    additionalProperties: false
+    required:
+    - cache
+    - timeout
+    - retries
+    properties:
+      cache:
+        type: string
+      timeout:
+        type: number
+        exclusiveMinimum: 0
+      retries:
+        type: integer
+        minimum: 1
+        maximum: 10
