@@ -185,9 +185,38 @@ def main(smk):
 
     role = smk.wildcards.role
     mode = getattr(smk.wildcards, "mode", "atp" if stage == "pimento_atp" else "")
-    fastq = Path(smk.input.fastq).absolute()
     reports = Path(smk.output.reports).absolute()
     reports.mkdir(parents=True, exist_ok=True)
+    validation = read_json(smk.input.validation)
+    matching = [item for item in validation["files"] if item["role"] == role]
+    if len(matching) > 1:
+        raise RuntimeError(f"Validation contains duplicate FASTQ roles: {role}")
+    file = matching[0] if matching else None
+    reason = ""
+    if validation["status"] != "PASS":
+        reason = "validation_not_passed"
+    elif file is None:
+        reason = "role_not_present"
+    elif stage != "fastqc" and read_json(smk.input.fastqc)["status"] != "PASS":
+        reason = "fastqc_not_passed"
+    elif stage == "pimento_std":
+        single = validation["effective_layout"] == "SE" and role in validation["selected_roles"]
+        required = {"merged", "rc_merged"} if single else {"unmerged"}
+        if mode not in required:
+            reason = "mode_not_applicable"
+    if reason:
+        log_path.write_text(f"NOT_RUN {reason}\n", encoding="utf-8")
+        write_json(smk.output.status, record(
+            stage, "NOT_RUN", reason, log_path, role=role, mode=mode,
+            report_directory=str(reports),
+        ))
+        return
+    fastq = Path(file["path"]).absolute()
+    from download import file_metadata
+    observed = file_metadata(fastq)
+    expected = {key: file.get(key) for key in observed}
+    if observed != expected:
+        raise RuntimeError(f"FASTQ changed since validation: {fastq}; rerun its validation")
 
     details = {}
     error = ""
@@ -228,6 +257,8 @@ def main(smk):
         status, reason = "ERROR", "incomplete_or_invalid_report"
         error = str(exc)
 
+    if file_metadata(fastq) != expected:
+        raise RuntimeError(f"FASTQ changed during screening: {fastq}; rerun its validation")
     if stage.startswith("pimento_"):
         details.update(read_json(smk.input.version))
     write_json(

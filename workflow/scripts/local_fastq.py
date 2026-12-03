@@ -36,70 +36,119 @@ def identity(path):
         return str(path.resolve())
 
 
-def locate(run, settings, allowed_runs):
+def _directory_entries(run, directory):
+    base = Path(directory).resolve()
+    candidates = []
+    for parent in (base, base / run):
+        for suffix, role in (("", "SE"), ("_1", "R1"), ("_2", "R2")):
+            for extension in EXTENSIONS:
+                path = parent / f"{run}{suffix}{extension}"
+                if path.exists():
+                    candidates.append((role, path))
+    has_mates = any(role in {"R1", "R2"} for role, _ in candidates)
+    return [("ORPHAN" if role == "SE" and has_mates else role, path)
+            for role, path in candidates]
+
+
+def _entries_error(entries, physical=None):
+    if not entries:
+        return "No local FASTQ was found for the requested Run"
+    roles = [role for role, _ in entries]
+    if any(role not in ROLES for role in roles) or len(set(roles)) != len(roles):
+        return "Invalid or duplicate FASTQ role; directory/map is ambiguous"
+    if "SE" in roles and len(roles) != 1:
+        return "An explicit SE file cannot be combined with mates or ORPHAN"
+    if physical is None:
+        physical = [identity(path) for _, path in entries]
+    if len(set(physical)) != len(physical):
+        return "Two FASTQ roles point to the same physical file"
+    return ""
+
+
+def observe_entries(entries):
+    """A bounded observation of one Run, with no content reads or hashing."""
+    observed = []
+    for role, path in entries:
+        path = Path(path)
+        info = path.stat() if path.is_file() else None
+        observed.append([role, str(path), str(path.resolve()),
+                         [info.st_dev, info.st_ino, info.st_size,
+                          info.st_mtime_ns, info.st_ctime_ns] if info else "missing"])
+    return observed
+
+
+def build_inventory(settings, allowed_runs):
+    """Index requested files and physical ownership once in O(Runs + files)."""
     directory, mapping = settings.get("fastq_dir"), settings.get("fastq_map")
     if bool(directory) == bool(mapping):
         raise ValueError("Local FASTQ mode requires exactly one of fastq_dir or fastq_map")
+    wanted = set(allowed_runs)
+    by_run = {run: [] for run in sorted(wanted)}
+    mapping_observed = observe_entries([("map", Path(mapping))]) if mapping else []
     if mapping:
         rows = read_map(mapping)
-        selected = [row for row in rows if row["run_accession"] == run]
-        real_paths = {identity(Path(row["path"])) for row in selected}
-        conflicts = [row for row in rows if row["run_accession"] in allowed_runs
-                     and row["run_accession"] != run and identity(Path(row["path"])) in real_paths]
-        if conflicts:
-            raise InvalidFastq("The same physical FASTQ is assigned to multiple requested Runs")
-        entries = [(row["role"], Path(row["path"])) for row in selected]
+        if observe_entries([("map", Path(mapping))]) != mapping_observed:
+            raise ValueError("Local FASTQ map changed while building the inventory; re-plan")
+        for row in rows:
+            if row["run_accession"] in wanted:
+                by_run[row["run_accession"]].append((row["role"], Path(row["path"])))
     else:
-        base = Path(directory).resolve()
-        # Do not recurse into other Runs, batches or workflow output directories.
-        candidates = []
-        for parent in (base, base / run):
-            for suffix, role in (("", "SE"), ("_1", "R1"), ("_2", "R2")):
-                candidates.extend((role, parent / f"{run}{suffix}{ext}") for ext in EXTENSIONS
-                                  if (parent / f"{run}{suffix}{ext}").exists())
-        has_mates = any(role in {"R1", "R2"} for role, _ in candidates)
-        entries = [("ORPHAN" if role == "SE" and has_mates else role, path)
-                   for role, path in candidates]
-    if not entries:
-        raise InvalidFastq("No local FASTQ was found for the requested Run")
-    roles = [role for role, _ in entries]
-    if any(role not in ROLES for role in roles) or len(set(roles)) != len(roles):
-        raise InvalidFastq("Invalid or duplicate FASTQ role; directory/map is ambiguous")
-    if "SE" in roles and len(roles) != 1:
-        raise InvalidFastq("An explicit SE file cannot be combined with mates or ORPHAN")
-    physical = [identity(path) for _, path in entries]
-    if len(set(physical)) != len(physical):
-        raise InvalidFastq("Two FASTQ roles point to the same physical file")
-    if directory and any(path.is_symlink() or (path.exists() and path.stat().st_nlink > 1)
-                         for _, path in entries):
-        for other in set(allowed_runs) - {run}:
-            for parent in (base, base / other):
-                for suffix in ("", "_1", "_2"):
-                    for ext in EXTENSIONS:
-                        candidate = parent / f"{other}{suffix}{ext}"
-                        if candidate.is_file() and identity(candidate) in physical:
-                            raise InvalidFastq("The same physical FASTQ is assigned to multiple requested Runs")
-    return entries
+        for run in by_run:
+            by_run[run] = _directory_entries(run, directory)
+    owners, result, physical_keys = {}, {}, {}
+    for run, entries in by_run.items():
+        try:
+            observed = observe_entries(entries)
+            # Use this exact observation for both ownership and worker identity.
+            # A second stat here could bind ownership to an older inode.
+            keys = [tuple(item[3][:2]) if item[3] != "missing" else item[2] for item in observed]
+            error = _entries_error(entries, keys)
+        except OSError as exc:
+            observed, keys, error = [], [], str(exc)
+        for key in keys:
+            owners.setdefault(key, set()).add(run)
+        physical_keys[run] = keys
+        result[run] = {"entries": [[role, str(path)] for role, path in entries],
+                       "error": error, "observed": observed, "mapping_observed": mapping_observed}
+    for run, keys in physical_keys.items():
+        if any(len(owners[key]) > 1 for key in keys):
+            result[run]["error"] = "The same physical FASTQ is assigned to multiple requested Runs"
+    return result
+
+
+def locate(run, settings, allowed_runs):
+    item = build_inventory(settings, allowed_runs)[run]
+    if item["error"]:
+        raise InvalidFastq(item["error"])
+    return [(role, Path(path)) for role, path in item["entries"]]
 
 
 def observation(run, settings, allowed_runs):
     """Track disappearance, symlink retargeting and changes without missing-input aborts."""
     try:
-        entries = locate(run, settings, allowed_runs)
-        return [(role, str(path), str(path.resolve()),
-                 (path.stat().st_dev, path.stat().st_ino, path.stat().st_size,
-                  path.stat().st_mtime_ns, path.stat().st_ctime_ns) if path.is_file() else "missing")
-                for role, path in entries]
+        item = build_inventory(settings, allowed_runs)[run]
+        return item["error"] or item["observed"]
     except (InvalidFastq, OSError) as exc:
         return str(exc)
 
 
-def validate_local(run, project, reported_layout, settings, output_root, allowed_runs, log):
+def validate_local(run, project, reported_layout, settings, output_root, allowed_runs, log, inventory=None):
     details = validation_details(reported_layout)
     details["source"] = "local"
     owner = Path(output_root).resolve()
     try:
-        entries = locate(run, settings, allowed_runs)
+        if inventory is None:
+            entries = locate(run, settings, allowed_runs)
+        else:
+            if inventory["error"]:
+                raise InvalidFastq(inventory["error"])
+            entries = [(role, Path(path)) for role, path in inventory["entries"]]
+            if settings.get("fastq_dir") and _directory_entries(run, settings["fastq_dir"]) != entries:
+                raise InvalidFastq("Local FASTQ inventory changed after DAG planning; re-plan before validation")
+            if settings.get("fastq_map") and observe_entries([("map", Path(settings["fastq_map"]))]) != inventory["mapping_observed"]:
+                raise InvalidFastq("Local FASTQ map changed after DAG planning; re-plan before validation")
+            if observe_entries(entries) != inventory["observed"]:
+                raise InvalidFastq("Local FASTQ identity changed after DAG planning; re-plan before validation")
         present = []
         missing = []
         for role, path in entries:

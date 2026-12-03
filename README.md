@@ -55,7 +55,7 @@ Local input shares metadata and downstream rules while omitting SRA retrieval an
 
 ## Requirements
 
-Linux, Conda or Mamba, and the Python 3.12 controller environment. Stage environment recipes pin Python 3.11; an existing saMBA environment may retain Python 3.10. Network access is needed for uncached ENA metadata and SRA retrieval. Reserve storage for outputs and, in SRA mode, archives and conversion scratch files. Separate [environment definitions](workflow/envs/) pin the software; compatible existing Conda environments can be configured per stage.
+Linux, Conda or Mamba, and the Python 3.12 Snakemake environment. Stage environment recipes pin Python 3.11; an existing saMBA environment may retain Python 3.10. Network access is needed for uncached ENA metadata and SRA retrieval. Reserve storage for outputs and, in SRA mode, archives and conversion scratch files. Separate [environment definitions](workflow/envs/) pin the software; compatible existing Conda environments can be configured per stage.
 
 <details>
 <summary><strong>Software and reference versions</strong></summary>
@@ -77,7 +77,7 @@ See the [configuration guide](config/README.md) for environment overrides and re
 
 ## Installation
 
-Clone the workflow and create its controller environment:
+Clone the workflow and create its Snakemake environment:
 
 ```bash
 git clone https://github.com/1534415556-sketch/amplicon-workflow.git
@@ -107,7 +107,7 @@ cp config/config.yaml config/site.local.yaml
 cp config/accessions.example.txt accessions.txt
 ```
 
-Replace the placeholder accessions with the intended Runs. Set the saMBA source, reference and compatible stage environments in `config/site.local.yaml`. Choose a resource profile and minimum free-space threshold appropriate for the host. The batch launcher snapshots these settings and creates a separate results directory for each batch.
+Replace the placeholder accessions with the intended Runs. Set the saMBA source, reference and compatible stage environments in `config/site.local.yaml`. Set `input.accessions`, `input.mode`, `output_dir` and any local FASTQ paths explicitly. Choose a resource profile and minimum free-space threshold appropriate for the host. Keep configuration and analysis inputs under version control or retain copies with the results; local paths and data do not belong in the public repository.
 
 See the [configuration guide](config/README.md) for both input modes, local file maps, metadata caching, pairing policies and resource budgets.
 
@@ -126,30 +126,30 @@ Metadata is resolved automatically through the ENA file report API. A complete m
 
 ## Usage
 
-Initialize and inspect an SRA batch:
+From the checkout, resolve metadata with an ordinary Snakemake target, then inspect the full analysis DAG:
 
 ```bash
-bash run_batch.sh --batch study-a --runs accessions.txt --mode sra \
-  --config config/site.local.yaml --dry-run
+snakemake prepare_metadata --snakefile workflow/Snakefile \
+  --profile profiles/local --configfile config/site.local.yaml \
+  --software-deployment-method conda
+snakemake all --snakefile workflow/Snakefile \
+  --profile profiles/local --configfile config/site.local.yaml \
+  --software-deployment-method conda --dry-run
 ```
 
-Initialize and inspect a local FASTQ batch:
+The first command reuses a complete metadata cache. It does not download FASTQs or run analysis. Both input modes use these commands; select `sra` or `fastq` in the configuration. For local input, set either `input.fastq_dir` or `input.fastq_map`.
+
+Run or resume with the same working directory, configuration and profile:
 
 ```bash
-bash run_batch.sh --batch study-b --runs accessions.txt --mode fastq \
-  --fastq-dir /path/to/fastq --config config/site.local.yaml --dry-run
+snakemake all --snakefile workflow/Snakefile \
+  --profile profiles/local --configfile config/site.local.yaml \
+  --software-deployment-method conda --rerun-incomplete
 ```
 
-Replace `--fastq-dir` with `--fastq-map files.tsv` for mapped files. Add `--metadata-cache runs.tsv` to reuse existing metadata. The initial dry run shows known dependencies; checkpoints expand the DAG as metadata, layouts and group membership resolve.
+Completed outputs are reused according to native Snakemake dependency and provenance checks. After changing the accession list or metadata cache, run `prepare_metadata` again before starting the full DAG. Project membership remains dynamic at the project planning stage; pre-analysis tasks use ordinary rules and record inapplicable or blocked screens as `NOT_RUN`.
 
-Start the initialized batch and inspect progress:
-
-```bash
-bash run_batch.sh --batch study-b --resume --background
-bash run_batch.sh --batch study-b --status
-```
-
-Results default to `results/BATCH/workflow/`; use `--results-root` consistently for another location. See [batch operations](workflow/batch-operations.md) for safe stopping, retries, profile overrides and shared-resource locking. Initialized local FASTQ batches affected by FastQC 0.13.0 option errors can use the audited [compatibility migration](deploy/migration.md); keep the original checkout intact.
+See [configuration and operations](config/README.md#running-and-retrying) for background execution, safe stopping and targeted retries. Existing analyses must keep their original `--directory`, `output_dir`, configuration and profile paths, including the existing `.snakemake` directory. There is no separate batch controller or migration ID.
 
 ## Output files
 
@@ -201,7 +201,7 @@ Analysis manifests record Run membership, reported and effective layouts, origin
 
 The workflow separates PE and SE groups within each BioProject, whereas upstream saMBA identifies layout across its supplied project. One Run's pre-analysis pairing anomaly therefore does not downgrade intact PE Runs. Check whether a BioProject contains different amplicon regions or sequencing protocols before analyzing its members together; the workflow does not infer region compatibility.
 
-After manual correction, analyze reviewed and previously eligible Runs together as a complete group in a new batch. Error learning and project QC depend on membership; independent batch results cannot be appended as an equivalent analysis. [Manual analysis inputs](workflow/documentation.md#manual-analysis).
+After manual correction, analyze reviewed and previously eligible Runs together as a complete group in a separate analysis output directory. Error learning and project QC depend on membership; independent batch results cannot be appended as an equivalent analysis. [Manual analysis inputs](workflow/documentation.md#manual-analysis).
 
 ## Citation and references
 

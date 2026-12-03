@@ -20,7 +20,7 @@ rule pimento_version:
 rule pimento_std:
     priority: preprocessing_priority
     input:
-        fastq=fastq_input,
+        validation=fastq_validation_path,
         fastqc=lambda wc: fastqc_path(wc),
         version=rules.pimento_version.output.status,
     output:
@@ -46,7 +46,7 @@ rule pimento_std:
 rule pimento_atp:
     priority: preprocessing_priority
     input:
-        fastq=fastq_input,
+        validation=fastq_validation_path,
         fastqc=lambda wc: fastqc_path(wc),
         version=rules.pimento_version.output.status,
     output:

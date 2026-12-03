@@ -78,9 +78,9 @@ def environment_versions(environments, base):
 
 def inventory(runs_path, directory=None, mapping=None):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "workflow/scripts"))
-    from batch import read_runs
-    from local_fastq import InvalidFastq, locate
-    runs = read_runs(runs_path)
+    from fetch_metadata import read_accessions
+    from local_fastq import InvalidFastq, build_inventory
+    runs = read_accessions(runs_path)
     report = {"unique_runs": len(runs), "fastq_files": 0, "compressed_bytes": 0,
               "filename_layout_counts": {}, "missing_or_ambiguous": [], "runs": [],
               "note": "Filename/role and stat observations only; gzip integrity, read counts and pairing still require workflow validation"}
@@ -88,10 +88,13 @@ def inventory(runs_path, directory=None, mapping=None):
         report["mode"] = "accessions_only"
         return report
     settings = {"fastq_dir": str(Path(directory).resolve()) if directory else "", "fastq_map": str(Path(mapping).resolve()) if mapping else ""}
+    indexed = build_inventory(settings, runs)
     layouts = Counter()
     for run in runs:
         try:
-            entries = locate(run, settings, set(runs))
+            if indexed[run]["error"]:
+                raise InvalidFastq(indexed[run]["error"])
+            entries = [(role, Path(path)) for role, path in indexed[run]["entries"]]
             files = []
             for role, path in entries:
                 if not path.is_file():

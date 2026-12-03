@@ -125,6 +125,11 @@ def test_fastqc_013_cli_keeps_adapter_gate(tmp_path, monkeypatch, adapter, statu
     reports = tmp_path / "reports"
     output = tmp_path / "status.json"
     source = tmp_path / "input.fastq.gz"
+    source.write_bytes(b"synthetic command fixture")
+    from download import file_metadata
+    validation = tmp_path / "validation.json"
+    validation.write_text(json.dumps({"status":"PASS", "files":[{"role":"SE", "path":str(source), **file_metadata(source)}],
+                                      "effective_layout":"SE", "selected_roles":["SE"]}))
     log = tmp_path / "fastqc.log"
     def execute(args, log_path, *, cwd):
         assert args == ["fastqc", "--threads", "1", "--outdir", str(reports), str(source)]
@@ -134,10 +139,87 @@ def test_fastqc_013_cli_keeps_adapter_gate(tmp_path, monkeypatch, adapter, statu
             archive.writestr("input_fastqc/fastqc_data.txt", "##FastQC\t0.13.0\n")
     monkeypatch.setattr(screen, "command", execute)
     smk = SimpleNamespace(params=SimpleNamespace(stage="fastqc"),log=[str(log)],
-                          wildcards=SimpleNamespace(role="SE"),input=SimpleNamespace(fastq=str(source)),
+                          wildcards=SimpleNamespace(role="SE"),input=SimpleNamespace(validation=str(validation)),
                           output=SimpleNamespace(status=str(output),reports=str(reports)),threads=1)
     screen.main(smk)
     record = json.loads(output.read_text())
     assert record["status"] == status
     assert record["adapter_status"] == adapter
     assert record["fastqc_version"] == "0.13.0"
+
+
+def guarded_job(tmp_path, *, stage="pimento_std", role="SE", mode="merged", validation_status="PASS",
+                effective_layout="SE", selected_roles=None, fastqc_status="PASS"):
+    from download import file_metadata
+    source = tmp_path / "input.fastq.gz"
+    source.write_bytes(b"synthetic read-only screening input")
+    validation = tmp_path / "validation.json"
+    item = {"role":role, "path":str(source), **file_metadata(source)}
+    validation.write_text(json.dumps({"status":validation_status, "files":[item],
+                                      "effective_layout":effective_layout, "selected_roles":selected_roles or [role]}))
+    fastqc = tmp_path / "fastqc.json"
+    fastqc.write_text(json.dumps({"status":fastqc_status}))
+    version = tmp_path / "version.json"
+    version.write_text('{"pimento_version":"1.0.3"}')
+    return SimpleNamespace(params=SimpleNamespace(stage=stage), log=[str(tmp_path/"screen.log")],
+                           wildcards=SimpleNamespace(role=role, mode=mode),
+                           input=SimpleNamespace(validation=str(validation), fastqc=str(fastqc), version=str(version)),
+                           output=SimpleNamespace(status=str(tmp_path/"status.json"), reports=str(tmp_path/"reports")),
+                           threads=2), source
+
+
+@pytest.mark.parametrize("settings,reason", [
+    ({"validation_status":"REVIEW"}, "validation_not_passed"),
+    ({"fastqc_status":"ERROR"}, "fastqc_not_passed"),
+    ({"role":"R1", "mode":"merged", "effective_layout":"PE", "selected_roles":["R1","R2"]}, "mode_not_applicable"),
+    ({"role":"R1", "mode":"unmerged", "effective_layout":"SE"}, "mode_not_applicable"),
+    ({"role":"ORPHAN", "mode":"merged", "effective_layout":"PE", "selected_roles":["R1","R2"]}, "mode_not_applicable"),
+])
+def test_guarded_slots_do_not_execute_tools(tmp_path, monkeypatch, settings, reason):
+    job, _ = guarded_job(tmp_path, **settings)
+    monkeypatch.setattr(screen, "command", lambda *a, **k: pytest.fail("Guarded tool must not execute"))
+    monkeypatch.setattr(screen, "run_standard", lambda *a, **k: pytest.fail("Guarded STD must not execute"))
+    screen.main(job)
+    result = json.loads(Path(job.output.status).read_text())
+    assert (result["status"], result["reason"]) == ("NOT_RUN", reason)
+
+
+def test_absent_role_guard_precedes_file_access(tmp_path, monkeypatch):
+    job, source = guarded_job(tmp_path, stage="fastqc")
+    job.wildcards.role = "R2"
+    source.unlink()
+    monkeypatch.setattr(screen, "command", lambda *a, **k: pytest.fail("Absent role must not execute"))
+    screen.main(job)
+    assert json.loads(Path(job.output.status).read_text())["reason"] == "role_not_present"
+
+
+@pytest.mark.parametrize("mode", ["merged", "rc_merged"])
+def test_r1_as_single_end_executes_both_required_modes(tmp_path, monkeypatch, mode):
+    job, source = guarded_job(tmp_path, role="R1", mode=mode, effective_layout="SE")
+    called = []
+    def standard(fastq, reports, log, selected_mode, threads):
+        called.append((fastq, selected_mode))
+        return {"std_positive":False}
+    monkeypatch.setattr(screen, "run_standard", standard)
+    screen.main(job)
+    assert called == [(source, mode)]
+    assert json.loads(Path(job.output.status).read_text())["status"] == "PASS"
+
+
+@pytest.mark.parametrize("when", ["before", "during", "missing_fingerprint"])
+def test_changed_raw_identity_stops_without_terminal_pass(tmp_path, monkeypatch, when):
+    job, source = guarded_job(tmp_path)
+    if when == "before":
+        source.write_bytes(b"changed before screening")
+    elif when == "missing_fingerprint":
+        validation = json.loads(Path(job.input.validation).read_text())
+        validation["files"][0].pop("inode")
+        Path(job.input.validation).write_text(json.dumps(validation))
+    def standard(*args):
+        assert when == "during", "Changed input must stop before running the tool"
+        source.write_bytes(b"changed during screening")
+        return {"std_positive":False}
+    monkeypatch.setattr(screen, "run_standard", standard)
+    with pytest.raises(RuntimeError, match="FASTQ changed"):
+        screen.main(job)
+    assert not Path(job.output.status).exists()

@@ -122,15 +122,28 @@ class Workflow:
             *args,
         ]
 
-    def run(self, *args, expected=0):
+    def invoke(self, *args, expected=0, timeout=160):
         result = subprocess.run(self.command(*args), cwd=REPO, env=self.env,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                text=True, timeout=160)
+                                text=True, timeout=timeout)
         if expected == 0:
             assert result.returncode == 0, result.stdout
         else:
             assert result.returncode != 0, result.stdout
         return result.stdout
+
+    def prepare_metadata(self, *, dry_run=False, expected=0):
+        args = ("--dry-run", "prepare_metadata") if dry_run else ("prepare_metadata",)
+        return self.invoke(*args, expected=expected)
+
+    def run(self, *args, expected=0):
+        # Metadata is an explicit native initialization target, not a checkpoint
+        # that discovers all other checkpoints during DAG construction.
+        dry_run = "--dry-run" in args or "-n" in args
+        metadata = self.prepare_metadata(dry_run=dry_run, expected=expected)
+        if expected or dry_run and not (self.results / "work/metadata/status.json").exists():
+            return metadata
+        return metadata + self.invoke(*args, expected=expected)
 
     def status(self, relative):
         return json.loads((self.results / relative).read_text())
@@ -303,6 +316,7 @@ def test_interruption_and_safe_resume(workflow):
     marker = workflow.workspace / "conversion-started"
     workflow.env["TEST_PAUSE_CONVERT"] = str(marker)
     log = workflow.workspace / "interrupted.log"
+    workflow.prepare_metadata()
     with log.open("w") as stream:
         process = subprocess.Popen(workflow.command("--keep-going"), cwd=REPO, env=workflow.env,
                                    stdout=stream, stderr=subprocess.STDOUT, start_new_session=True)
@@ -333,7 +347,7 @@ def test_dry_run_and_rulegraph(workflow):
     # Seed completed checkpoint routes so the native graph reaches each level.
     targets = sorted(map(str, (workflow.results / "work" / "file-qc").glob("*/*.json")))
     targets += sorted(map(str, (workflow.results / "analysis").glob("*/*/status.json")))
-    dot = workflow.run("--rerun-triggers", "mtime", "--rulegraph", "dot", "--", "all", *targets)
+    dot = workflow.run("--rulegraph", "dot", "--", "all", *targets)
     assert "digraph snakemake_dag" in dot
     for rule in ("retrieve_sra", "convert_fastq", "validate_fastq", "fastqc", "pimento_std", "pimento_atp",
                  "samba_analysis"):

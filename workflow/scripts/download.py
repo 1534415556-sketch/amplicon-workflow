@@ -449,7 +449,8 @@ def main(snakemake):
             from local_fastq import validate_local
             result = validate_local(run, snakemake.params.project, snakemake.params.reported_layout,
                                     snakemake.params.settings, snakemake.params.output_root,
-                                    snakemake.params.allowed_runs, log)
+                                    snakemake.params.allowed_runs, log,
+                                    inventory=getattr(snakemake.params, "inventory", None))
         else:
             result = validate(
                 run, snakemake.params.project, root, legacy, snakemake.params.reported_layout,

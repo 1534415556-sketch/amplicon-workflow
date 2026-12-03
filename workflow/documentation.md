@@ -6,13 +6,13 @@ The repository separates its Snakefile entry point, rule modules, stage environm
 
 ## Shared metadata and input modes
 
-Both SRA accession input and Local FASTQ input require a Run accession list. A shared Snakemake checkpoint resolves the list through [ENA's file report API](https://ena-docs.readthedocs.io/en/latest/retrieval/programmatic-access/file-reports.html), using exactly `run_accession,study_accession,library_layout`. Returned records must identify the requested Run and a valid `PRJNA`, `PRJEB` or `PRJDB` BioProject. Study accessions beginning with `SRP`, `ERP` or `DRP` are not silently relabeled. Metadata failures produce terminal Run records, allowing other Runs to proceed.
+Both SRA accession input and Local FASTQ input require a Run accession list. The ordinary `prepare_metadata` Snakemake target resolves the list through [ENA's file report API](https://ena-docs.readthedocs.io/en/latest/retrieval/programmatic-access/file-reports.html), using exactly `run_accession,study_accession,library_layout`. Returned records must identify the requested Run and a valid `PRJNA`, `PRJEB` or `PRJDB` BioProject. Study accessions beginning with `SRP`, `ERP` or `DRP` are not silently relabeled. Metadata failures produce terminal Run records, allowing other Runs to proceed.
 
-Metadata caching is shared infrastructure, not an independent input mode. Complete caches avoid requests; partial caches and retry caches preserve successful queries. The helper validates tabular structure, accession identity and layout, bounds retries and timeouts, and records query URLs and errors. Invalid configuration or cache tables stop the checkpoint. See the [configuration guide](../config/README.md#metadata-cache).
+Metadata caching is shared infrastructure, not an independent input mode. Complete caches avoid requests; partial caches and retry caches preserve successful queries. The helper validates tabular structure, accession identity and layout, bounds retries and timeouts, and records query URLs and errors. Invalid configuration or cache tables stop the metadata task. Run the metadata target before parsing the full analysis DAG. That invocation reads the completed metadata into memory once; no additional index manifest is created. After metadata changes, rerun the target and start a fresh full-DAG invocation. See the [configuration guide](../config/README.md#metadata-cache).
 
 In SRA mode, retrieve each Run with `prefetch`, verify it with `vdb-validate`, and use `fasterq-dump --split-3` in a per-Run scratch directory. Gzip and validate the resulting FASTQs. Keep accepted compressed files and remove corresponding workflow-owned SRA archives only after successful validation. Failed retrieval or conversion retains recoverable SRA data. Verified workflow-owned FASTQs can be reused without retrieval.
 
-In Local FASTQ mode, locate only requested Runs using a flat directory, Run subdirectories or a role/path map. Skip `prefetch`, `vdb-validate` and `fasterq-dump` entirely. No historical status marker is required. Read the original files and write new workflow validation records in the batch output tree. Missing, corrupt or ambiguously assigned inputs become terminal errors; there is no automatic download fallback. Symlink-resolved input paths must remain outside writable workflow output locations.
+In Local FASTQ mode, locate only requested Runs using a flat directory, Run subdirectories or a role/path map. Skip `prefetch`, `vdb-validate` and `fasterq-dump` entirely. No historical status marker is required. Read the original files and write workflow validation records under the configured output directory. Missing, corrupt or ambiguously assigned inputs become terminal errors; there is no automatic download fallback. Symlink-resolved input paths must remain outside writable workflow output locations.
 
 ## FASTQ validation and layouts
 
@@ -42,6 +42,14 @@ Every FASTQ entering PIMENTO receives ATP (`are_there_primers`) on its original 
 The full library-wide primer proportions, selected-primer FASTA and selected-primer report are retained. An empty selected report counts as negative only when execution succeeded and all necessary outputs are valid. No additional primer-proportion review threshold is applied. Negative STD with positive ATP enters the AUTO candidate report, without executing AUTO. Earlier failures yield `NOT_RUN` for skipped detections, never a negative result.
 
 ## Status and project scheduling
+
+Validation, FastQC and PIMENTO use ordinary per-Run, per-file and per-mode rules.
+Tasks inspect upstream QC records before invoking tools. Inapplicable detection
+modes produce an explicit `NOT_RUN`; required detections that did not run cannot
+count as negative. This retains streaming execution without per-Run or per-file
+checkpoints. The project plan is the single remaining checkpoint layer, used to
+resolve final group membership and signed analysis paths.
+
 
 | Status | Interpretation |
 | --- | --- |
@@ -92,11 +100,11 @@ Preserve input membership, effective layout, file fingerprints, reference identi
 
 ## Python compatibility
 
-The saMBA wrapper and shared file helpers support Python 3.10. SHA-256 is computed incrementally over binary chunks, producing the same digest as hashing the complete byte stream without requiring `hashlib.file_digest` (introduced in [Python 3.11](https://docs.python.org/3.11/library/hashlib.html#hashlib.file_digest)). Existing FASTQ and reference digests remain valid; this change does not alter analysis signatures or DADA2 settings. The controller and portable environment recipes keep their declared Python versions.
+The saMBA wrapper and shared file helpers support Python 3.10. SHA-256 is computed incrementally over binary chunks, producing the same digest as hashing the complete byte stream without requiring `hashlib.file_digest` (introduced in [Python 3.11](https://docs.python.org/3.11/library/hashlib.html#hashlib.file_digest)). Existing FASTQ and reference digests remain valid; this change does not alter analysis signatures or DADA2 settings. The Snakemake and stage environment recipes keep their declared Python versions.
 
 ## Tests
 
-GitHub Actions checks Python and shell syntax, Snakemake lint, and offline tests using synthetic FASTQs and deterministic tool fixtures. Tests exercise both input modes, metadata caching/failure, local file protection, layout policy, screening branches, saMBA result validation, batch supervision, resource declarations and resumption. An additional Python 3.10 job tests shared checksums and saMBA wrapper behavior without installing or modifying R packages. Tests do not download production datasets or reference databases and do not establish biological equivalence on real datasets.
+GitHub Actions checks Python and shell syntax, Snakemake lint, and offline tests using synthetic FASTQs and deterministic tool fixtures. Tests exercise both input modes, metadata caching/failure, local file protection, layout policy, screening branches, saMBA result validation, resource declarations, native restart and targeted retries. An additional Python 3.10 job tests shared checksums and saMBA wrapper behavior without installing or modifying R packages. Tests do not download production datasets or reference databases and do not establish biological equivalence on real datasets.
 
 ```bash
 python -m compileall -q workflow/scripts .test
@@ -104,4 +112,4 @@ snakemake --snakefile workflow/Snakefile --lint
 python -m pytest -q .test
 ```
 
-Use a separate results directory for real-data validation and retain the software, input and reference identities with the observations. [Batch operations](batch-operations.md) · [Deployment and host inventory](../deploy/README.md)
+Use a separate results directory for real-data validation and retain the software, input and reference identities with the observations. [Native operations](../config/README.md#running-and-retrying) · [Checkout updates and host inventory](../deploy/README.md)

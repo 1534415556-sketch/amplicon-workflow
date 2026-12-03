@@ -1,16 +1,24 @@
-# Deployment and host inventory
+# Checkout updates and optional host inventory
 
-Deploy an immutable Git commit into a new directory. This script does not install
-packages, replace an existing checkout, change running jobs, or start analysis.
-An interrupted deployment directory is retained for inspection; select a new
-empty destination for another attempt.
+Use a normal Git checkout. After confirming that no task is using its code,
+inspect local changes and update through the repository's normal history:
 
 ```bash
-bash deploy/deploy_commit.sh REPOSITORY_URL FULL_40_CHARACTER_COMMIT /path/to/new/checkout
+git status --short
+git fetch origin
+git merge --ff-only origin/main
+git rev-parse HEAD
 ```
 
+Resolve local edits before updating; do not overwrite them or change source
+files while a run is active. Retain the commit used for each analysis. Keep
+existing input files, results, configuration, profile and `.snakemake` state at
+their original paths. A code update does not require a new release directory,
+migration ID or custom controller. Review the native dry-run before resuming;
+source changes can legitimately schedule affected tasks again.
+
 Record host, filesystem, resource and software observations before choosing a
-site profile. Use the controller environment (Python 3.11+ and PyYAML). Tools
+site profile. Use a Python environment with PyYAML, such as the existing Snakemake environment. Tools
 not on its `PATH` are reported as unavailable, not inferred from environment
 names. Supply `--config /path/to/site.local.yaml` to probe every configured stage
 through `conda run --name` or `--prefix`, without installing or modifying an
@@ -37,8 +45,8 @@ not imply permission to consume them. `mem_mb` is a scheduler budget, not an OS
 memory limit. The preflight does not prove biological correctness or execute a
 real analysis.
 
-See [batch operations](../workflow/batch-operations.md) for initialization,
-background execution, monitoring, targeted retries and safe stopping.
+See [native Snakemake operations](../config/README.md#running-and-retrying) for
+metadata preparation, background execution, monitoring, targeted retries and safe stopping.
 
 ## Input inventory
 

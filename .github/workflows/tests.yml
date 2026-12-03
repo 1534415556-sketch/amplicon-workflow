@@ -21,16 +21,14 @@ jobs:
       - name: Check source syntax
         run: |
           python -m compileall -q workflow/scripts deploy .test
-          bash -n run_batch.sh
-          bash -n deploy/deploy_commit.sh
           git ls-files -z '*.sh' | xargs -r -0 -n 1 bash -n
       - name: Lint Snakemake rules
         run: |
           snakemake --snakefile workflow/Snakefile --lint \
             --runtime-source-cache-path "$RUNNER_TEMP/lint-source-cache"
-      - name: Validate the initial metadata checkpoint DAG
+      - name: Validate the metadata preparation target
         run: |
-          snakemake --snakefile workflow/Snakefile --cores 2 --dry-run \
+          snakemake prepare_metadata --snakefile workflow/Snakefile --cores 2 --dry-run \
             --runtime-source-cache-path "$RUNNER_TEMP/dry-run-source-cache" \
             2>&1 | tee "$RUNNER_TEMP/initial-dag.txt"
           python -c 'import os, pathlib; assert "prepare_metadata" in pathlib.Path(os.environ["RUNNER_TEMP"], "initial-dag.txt").read_text()'

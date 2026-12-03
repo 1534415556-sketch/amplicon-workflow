@@ -4,10 +4,10 @@ Both diagrams are generated from the real Snakemake rules after completing the c
 
 | Input mode | Native DOT | Rendered graph | Rules / dependencies |
 | --- | --- | --- | --- |
-| SRA accession input | [rulegraph.dot](rulegraph.dot) | [rulegraph.svg](rulegraph.svg) | 18 / 32 |
-| Local FASTQ input | [rulegraph-local.dot](rulegraph-local.dot) | [rulegraph-local.svg](rulegraph-local.svg) | 16 / 28 |
+| SRA accession input | [rulegraph.dot](rulegraph.dot) | [rulegraph.svg](rulegraph.svg) | 18 / 33 |
+| Local FASTQ input | [rulegraph-local.dot](rulegraph-local.dot) | [rulegraph-local.svg](rulegraph-local.svg) | 16 / 29 |
 
-Both graphs include the shared `prepare_metadata` checkpoint. The local-input graph contains neither `retrieve_sra` nor `convert_fastq`. It reaches the shared FASTQ validation rule directly. These are graphs of rule types, not individual jobs; checkpoints expand the job DAG as metadata, validated layouts and eligible group members become known.
+Both graphs include the shared ordinary `prepare_metadata` rule. Metadata is prepared in a separate native invocation before the analysis DAG is built. The local-input graph contains neither `retrieve_sra` nor `convert_fastq`. It reaches the shared FASTQ validation rule directly. These are graphs of rule types, not individual jobs; only the project planning checkpoint expands the analysis branches when eligible group members become known. Run and file preprocessing dependencies are fixed before execution.
 
 Colors distinguish metadata/input handling, screening, analysis and reporting. Dashed edges are software or reference prerequisites. Readable labels retain the exact rule identifiers underneath. [banner.svg](banner.svg) is a typographic overview, not a dependency graph.
 
@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory(prefix='amplicon-rulegraphs-') as temporary:
         targets = sorted(map(str, (fixture.results / 'work/file-qc').glob('*/*.json')))
         targets += sorted(map(str, (fixture.results / 'analysis').glob('*/*/status.json')))
         graph = subprocess.run(
-            fixture.command('--rerun-triggers', 'mtime', '--rulegraph', 'dot', '--', 'all', *targets),
+            fixture.command('--rulegraph', 'dot', '--', 'all', *targets),
             env=fixture.env, capture_output=True, text=True, check=True,
         ).stdout
         assert graph.startswith('digraph snakemake_dag')

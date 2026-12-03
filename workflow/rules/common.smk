@@ -14,38 +14,33 @@ def fastqc_path(wc):
     return path(f"work/fastqc/{wc.run}/{wc.role}.json")
 
 
-def validation_checkpoint(wc):
-    return str(checkpoints.validate_fastq.get(run=wc.run).output[0])
+def candidate_roles(wc):
+    if config["input"]["mode"] == "sra":
+        return ["SE", "R1", "R2", "ORPHAN"]
+    from local_fastq import ROLES
+    return sorted({role for role, _ in local_inventory()[wc.run]["entries"] if role in ROLES})
 
 
-def fastq_input(wc):
-    validation = read_json(validation_checkpoint(wc))
-    for file in validation["files"]:
-        if file["role"] == wc.role:
-            return file["path"]
-    raise ValueError(f"{wc.run} has no validated {wc.role} FASTQ")
+def primer_modes(wc):
+    # Effective layout is determined by the validation worker. Non-applicable
+    # fixed slots produce NOT_RUN, so no per-file checkpoint is needed.
+    if wc.role == "SE":
+        return ["merged", "rc_merged"]
+    if wc.role == "R1" and config["input"]["pair_policy"] == "r1_as_se":
+        return ["unmerged", "merged", "rc_merged"]
+    return ["unmerged"]
 
 
 def primer_inputs(wc):
-    status = str(checkpoints.fastqc.get(run=wc.run, role=wc.role).output[0])
-    if read_json(status)["status"] != "PASS":
-        return []
-    modes = ["merged", "rc_merged"] if single_end_screen(wc) else ["unmerged"]
     return [
-        *expand(path("work/pimento/{run}/{role}/{mode}.json"), run=wc.run, role=wc.role, mode=modes),
+        *expand(path("work/pimento/{run}/{role}/{mode}.json"),
+                run=wc.run, role=wc.role, mode=primer_modes(wc)),
         path(f"work/pimento/{wc.run}/{wc.role}/atp.json"),
     ]
 
 
 def file_decisions(wc):
-    validation = read_json(validation_checkpoint(wc))
-    if validation["status"] != "PASS":
-        return []
-    return expand(
-        path("work/file-qc/{run}/{role}.json"),
-        run=wc.run,
-        role=[file["role"] for file in validation["files"]],
-    )
+    return expand(path("work/file-qc/{run}/{role}.json"), run=wc.run, role=candidate_roles(wc))
 
 
 def run_decisions(runs):
@@ -77,24 +72,38 @@ def analysis_targets(wc):
 
 def input_observation(wc):
     if config["input"]["mode"] == "fastq":
-        from local_fastq import observation
-        from fetch_metadata import read_accessions
-        return observation(wc.run, config["input"], read_accessions(config["input"]["accessions"]))
+        item = local_inventory()[wc.run]
+        return item["error"] or item["observed"]
     from download import cache_observation
     return cache_observation(path("download"), wc.run, path(f"work/validate/{wc.run}.json"))
 
 
+def validation_inventory(wc):
+    return local_inventory()[wc.run] if config["input"]["mode"] == "fastq" else None
+
+
 def metadata_path(wc):
-    return str(checkpoints.prepare_metadata.get().output.status)
+    return path("work/metadata/status.json")
 
 
 from functools import lru_cache
 
 
-@lru_cache(maxsize=4)
-def metadata_index(filename, mtime_ns, size):
+@lru_cache(maxsize=1)
+def metadata_indices():
+    from fetch_metadata import read_accessions
     from inputs import project_order
-    by_run = {row["run_accession"]: row for row in read_json(filename)["samples"]}
+    filename = Path(metadata_path(None))
+    if not filename.is_file():
+        raise ValueError("Metadata is not initialized; run the native prepare_metadata target before full analysis")
+    status = read_json(filename)
+    requested = read_accessions(config["input"]["accessions"])
+    if status.get("accessions") != requested:
+        raise ValueError("Metadata accession snapshot changed; run prepare_metadata and then start a fresh full DAG")
+    for source in filter(None, [config["input"]["accessions"], config["metadata"]["cache"]]):
+        if Path(source).stat().st_mtime_ns > filename.stat().st_mtime_ns:
+            raise ValueError("Metadata input is newer than its snapshot; run prepare_metadata before full analysis")
+    by_run = {row["run_accession"]: row for row in status["samples"]}
     by_project = {}
     for run, sample in by_run.items():
         by_project.setdefault(sample["bioproject"], []).append(run)
@@ -105,10 +114,10 @@ def metadata_index(filename, mtime_ns, size):
     return by_run, by_project, priorities
 
 
-def metadata_indices():
-    filename = metadata_path(None)
-    stat = Path(filename).stat()
-    return metadata_index(filename, stat.st_mtime_ns, stat.st_size)
+@lru_cache(maxsize=1)
+def local_inventory():
+    from local_fastq import build_inventory
+    return build_inventory(config["input"], samples())
 
 
 def samples():
@@ -126,10 +135,6 @@ def all_run_decisions(wc):
 def all_project_results(wc):
     return expand(path("work/project-status/{project}.json"), project=projects())
 
-
-def single_end_screen(wc):
-    validation = read_json(validation_checkpoint(wc))
-    return validation["effective_layout"] == "SE" and wc.role in validation["selected_roles"]
 
 
 def samba_memory(wc):

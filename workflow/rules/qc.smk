@@ -1,11 +1,9 @@
 rule decide_file:
     priority: preprocessing_priority
     input:
-        validation=validation_checkpoint,
+        validation=fastq_validation_path,
         fastqc=fastqc_path,
         pimento=primer_inputs,
-    params:
-        single_end=single_end_screen,
     output:
         path("work/file-qc/{run}/{role}.json"),
     log:

@@ -52,3 +52,12 @@ include: "rules/pimento.smk"
 include: "rules/qc.smk"
 include: "rules/samba.smk"
 include: "rules/report.smk"
+
+
+# A full DAG uses one completed metadata snapshot for all project membership.
+# Snakemake 9.27 invokes onstart after need-run calculation, before scheduling.
+onstart:
+    if metadata_indices.cache_info().currsize and any(
+        job.rule.name == "prepare_metadata" for job in workflow.dag.needrun_jobs()
+    ):
+        raise ValueError("Metadata would change after the full DAG was parsed; run prepare_metadata separately, then start a fresh full DAG")

@@ -46,7 +46,7 @@ if config["input"]["mode"] == "sra":
             "../scripts/download.py"
 
 
-checkpoint validate_fastq:
+rule validate_fastq:
     priority: preprocessing_priority
     input:
         metadata=metadata_path,
@@ -61,7 +61,8 @@ checkpoint validate_fastq:
         cache_root=path("download"),
         output_root=lambda wc, output: str(Path(output[0]).parents[2]),
         settings=config["input"],
-        allowed_runs=lambda wc: sorted(samples()),
+        allowed_runs=lambda wc: [wc.run],
+        inventory=validation_inventory,
         project=lambda wc: samples()[wc.run]["bioproject"],
         reported_layout=lambda wc: samples()[wc.run]["library_layout"],
         pair_policy=config["input"]["pair_policy"],

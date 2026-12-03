@@ -1,8 +1,7 @@
-checkpoint fastqc:
+rule fastqc:
     priority: preprocessing_priority
     input:
-        fastq=fastq_input,
-        validation=lambda wc: fastq_validation_path(wc),
+        validation=fastq_validation_path,
     output:
         status=path("work/fastqc/{run}/{role}.json"),
         reports=directory(path("fastqc/{run}/{role}")),

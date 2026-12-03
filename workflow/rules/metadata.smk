@@ -1,4 +1,4 @@
-checkpoint prepare_metadata:
+rule prepare_metadata:
     input:
         accessions=config["input"]["accessions"],
         cache=lambda wc: [config["metadata"]["cache"]] if config["metadata"]["cache"] else [],
