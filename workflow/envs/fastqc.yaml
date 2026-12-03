@@ -4,5 +4,5 @@ channels:
   - nodefaults
 dependencies:
   - python=3.11
-  - fastqc=0.11.8
+  - fastqc=0.13.0
   - openjdk=11
