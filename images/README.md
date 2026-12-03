@@ -4,10 +4,12 @@ Both diagrams are generated from the real Snakemake rules after completing the c
 
 | Input mode | Native DOT | Rendered graph | Rules / dependencies |
 | --- | --- | --- | --- |
-| SRA accession input | [rulegraph.dot](rulegraph.dot) | [rulegraph.svg](rulegraph.svg) | 18 / 33 |
-| Local FASTQ input | [rulegraph-local.dot](rulegraph-local.dot) | [rulegraph-local.svg](rulegraph-local.svg) | 16 / 29 |
+| SRA accession input | [rulegraph.dot](rulegraph.dot) | [rulegraph.svg](rulegraph.svg) | 19 / 39 |
+| Local FASTQ input | [rulegraph-local.dot](rulegraph-local.dot) | [rulegraph-local.svg](rulegraph-local.svg) | 17 / 35 |
 
 Both graphs include the shared ordinary `prepare_metadata` rule. Metadata is prepared in a separate native invocation before the analysis DAG is built. The local-input graph contains neither `retrieve_sra` nor `convert_fastq`. It reaches the shared FASTQ validation rule directly. These are graphs of rule types, not individual jobs; only the project planning checkpoint expands the analysis branches when eligible group members become known. Run and file preprocessing dependencies are fixed before execution.
+
+The ordinary `pimento_auto` rule is a diagnostic branch after file QC. Its outputs are dependencies of the QC and analysis reports only; Run QC, project planning and saMBA do not wait for AUTO.
 
 Colors distinguish metadata/input handling, screening, analysis and reporting. Dashed edges are software or reference prerequisites. Readable labels retain the exact rule identifiers underneath. [banner.svg](banner.svg) is a typographic overview, not a dependency graph.
 

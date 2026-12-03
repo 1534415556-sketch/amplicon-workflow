@@ -160,12 +160,17 @@ def pimento():
     with gzip.open(source, "rt") as handle:
         run = accession(handle.readline())
     prefix = opt("-o", "--output")
-    event("pimento_" + ("std" if ARGS[0] == "std" else "atp"), run,
+    mode = {"std": "std", "are_there_primers": "atp", "auto": "auto"}[ARGS[0]]
+    cases = json.loads(os.environ.get("TEST_PIMENTO_CASES", "{}"))
+    case = cases.get(source.name, cases.get(run, {}))
+    event("pimento_" + mode, run,
           merged="--merged" in ARGS, filename=source.name)
     if ARGS[0] == "std":
         assert opt("-m") == "0.50"
-        matches = run == "SRR112" or run == "SRR116" and source.name.endswith("_1.fastq.gz")
-        if run != "SRR114":
+        matches = case.get("std", run == "SRR112" or run == "SRR116" and source.name.endswith("_1.fastq.gz"))
+        if matches == "error":
+            raise SystemExit("simulated STD failure")
+        if run != "SRR114" and matches != "missing":
             # Preserve the genuine format and report size. Names and sequences
             # are invented and only serve to exercise parsing and gating.
             proportions.write_text("".join(
@@ -178,8 +183,34 @@ def pimento():
         Path(prefix + "_std_primer_out.txt").write_text("V4\nP1: 0.75\n" if matches else "")
         Path(prefix + "_std_primers.fasta").write_text(">P1\nACGT\n" if matches else "")
     elif ARGS[0] == "are_there_primers":
-        positive = run == "SRR113" or run == "SRR103" and source.name == f"{run}.fastq.gz"
+        positive = case.get("atp", run == "SRR113" or run == "SRR103" and source.name == f"{run}.fastq.gz")
+        if positive == "error":
+            raise SystemExit("simulated ATP failure")
+        if positive == "missing":
+            return
         Path(prefix + "_general_primer_out.txt").write_text(f"{int(positive)}\n0\n")
+    elif ARGS[0] == "auto":
+        assert opt("-st") == "FR"
+        assert not any(flag in ARGS for flag in ("--merged", "-m", "-t"))
+        if case.get("auto_wait_for_run"):
+            expected = case["auto_wait_for_run"]
+            deadline = time.monotonic() + 25
+            while time.monotonic() < deadline:
+                records = map(json.loads, Path(os.environ["TEST_EVENTS"]).read_text().splitlines())
+                if any(row["tool"] == "samba" and row["run"] == expected for row in records):
+                    break
+                time.sleep(0.1)
+            else:
+                raise SystemExit("saMBA incorrectly waited for the AUTO report branch")
+        if case.get("auto") == "error":
+            raise SystemExit("simulated AUTO failure")
+        Path(prefix + "_bcv.tsv").write_text(
+            "\t" + "\t".join(map(str, range(2, 25))) + "\n"
+            + "".join(strand + "\t" + "\t".join(["0.9"] * 23) + "\n" for strand in ("F", "R")))
+        Path(prefix + "_cutoffs.tsv").write_text("strand\tinf_point\nF\t10\nR\t12\n")
+        Path(prefix + "_chosen_cutoffs.txt").write_text("F: 15\nR: 17\n")
+        if case.get("auto") != "missing":
+            Path(prefix + "_auto_primers.fasta").write_text(">F_auto\nACGT\n>R_auto\nACGT\n")
     else:
         raise SystemExit("unsupported PIMENTO mode")
 

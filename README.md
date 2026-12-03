@@ -21,7 +21,7 @@
 
 A Snakemake workflow for publicly available 16S rRNA gene amplicon datasets. Both **SRA accession input** and **Local FASTQ input** start from a Run accession list, retrieve or reuse ENA metadata, and share FASTQ validation, adapter and primer screening, and study-level taxonomic profiling with saMBA.
 
-Eligible Runs proceed automatically. Issues are recorded for retry or manual review. The workflow does not perform trimming, PIMENTO AUTO, saMBA `-c`, cross-study abundance integration, or diversity analysis.
+Eligible Runs proceed automatically. Primer-positive FASTQs also receive PIMENTO AUTO candidate discovery for manual review; this does not change eligibility. The workflow does not perform trimming, saMBA `-c`, cross-study abundance integration, or diversity analysis.
 
 ## Workflow
 
@@ -31,9 +31,10 @@ Eligible Runs proceed automatically. Issues are recorded for retry or manual rev
 | Obtain FASTQs | Run | SRA retrieval and conversion, or read-only local file discovery |
 | Validate | Run | FASTQ integrity, read counts, fingerprints and effective layout |
 | Screen | FASTQ; STD also by detection mode | FastQC Adapter Content and PIMENTO STD / ATP decisions |
+| Discover candidate primers | Primer-positive FASTQ | PIMENTO AUTO results for manual review |
 | Analyze | BioProject × effective layout | saMBA `-a`, final QC and taxonomic profiles |
 
-Runs are grouped by BioProject and effective sequencing layout (PE or SE). Once a project's submitted Runs reach terminal pre-analysis decisions, its eligible groups advance independently of other projects. MultiQC summarizes FastQC reports without gating analysis.
+Runs are grouped by BioProject and effective sequencing layout (PE or SE). Once a project's submitted Runs reach terminal pre-analysis decisions, its eligible groups advance independently of other projects. PIMENTO AUTO and MultiQC contribute reports without gating analysis.
 
 <details>
 <summary><strong>View the SRA input rule graph</strong></summary>
@@ -172,8 +173,9 @@ Paths are relative to the configured output directory.
 | `metadata_failures.tsv` | Unresolved or invalid accession metadata |
 | `failures.tsv` | Combined issues with stage, role, status, reason and log path |
 | `{download,fastqc,pimento,samba}_failures.tsv` | Stage-specific issues |
-| `manual_review_runs.tsv` | Runs requiring manual review |
-| `pimento_auto_candidates.tsv` | FASTQs with negative STD results and an ATP-positive end |
+| `manual_review_runs.tsv` | Runs requiring manual review, with per-role AUTO details in the JSON-valued `auto_details` column |
+| `pimento_auto_candidates.tsv` | The narrower triage list with all required STD results negative and an ATP-positive end |
+| `pimento_auto_results.tsv` | Per-file AUTO status, candidate sequences, terminal base-conservation evidence and full report paths |
 | `fastq_ready_auto.tsv` | Automatically eligible Runs and their analysis FASTQs |
 | `samba_projects.tsv` | Signed group analysis outcomes |
 | `samba_accessions.tsv` | Run membership across saMBA groups |
@@ -188,10 +190,12 @@ Paths are relative to the configured output directory.
 | --- | --- |
 | FASTQ integrity | Valid gzip streams and nonempty four-line records; matching sequence/quality lengths and PE read counts. Store SHA-256 fingerprints. Pairing anomalies require review by default; optional `r1_as_se` accepts independently valid R1 for specified anomalies. |
 | Adapters | Only FastQC **Adapter Content** determines eligibility. `PASS` means no signal reached the module's warning threshold; `WARN` or `FAIL` requires review. |
-| Primers | Required STD detections and both ATP ends must be negative, with complete reports. Positive signals require review; negative STD with positive ATP is also listed as an AUTO candidate. |
+| Primers | Required STD detections and both ATP ends must be negative, with complete reports. Positive signals require review and trigger AUTO candidate discovery for that file; AUTO never changes the QC decision. |
 | saMBA | Preserve author-defined QC and the whole-group PE-to-R1 fallback. Check final QC, ASV counts, representative sequences, genus counts and reads tracking before recording success. |
 
 PIMENTO STD uses the default library at `-m 0.50 -t 2`. PE mates and diagnostic orphans are screened without `--merged`. SE and R1-as-SE use `--merged` in the original and temporary reverse-complement orientations; analysis retains the original sequence direction. ATP predicts terminal conservation, not the fraction of reads containing primers. Full primer-proportion reports are retained; empty selected-primer reports require successful execution and complete outputs to count as negative.
+
+PIMENTO AUTO runs once on the original FASTQ when any required STD detection or either ATP end is positive. It uses `pimento auto -i input.fastq.gz -o result -st FR`, retains full outputs and proposes candidate sequences for manual inspection. It reports terminal conservation rather than the fraction of reads matching a primer. It does not trim reads or override `REVIEW`/`ERROR`; an AUTO execution failure is reported separately. The existing STD-negative/ATP-positive candidate list remains available alongside the broader AUTO results table.
 
 Reports distinguish `PASS`, `ERROR`, `REVIEW`, `PENDING` and `NOT_RUN`. Run-specific metadata or FASTQ failures reach a terminal decision while independent work proceeds. A genuinely pending Run keeps its project waiting. Missing software and invalid configuration stop affected tasks. Skipped screens are never treated as negative. [Detailed methods and status definitions](workflow/documentation.md).
 

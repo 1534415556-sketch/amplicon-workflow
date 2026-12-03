@@ -101,6 +101,8 @@ The [default profile](../profiles/local/config.yaml) provides conservative gener
 
 Snakemake `cores` limits total declared threads. `pre_cpu` limits the shared CPU budget for pre-analysis rules, while stage slots separately bound retrieval, conversion, validation, FastQC and PIMENTO. saMBA has its own `samba_slots` limit and does not consume `pre_cpu`. Set rule thread allocations with `set-threads`; STD uses two threads. Main rules also request `mem_mb`, with saMBA estimates depending on group size. Leave headroom for other users, the operating system and measurement uncertainty.
 
+PIMENTO AUTO uses the existing `pimento` environment and shares `pimento_slots` and `pre_cpu` with STD/ATP. Each AUTO task requests one thread and 2048 MB; its CLI has no thread option. AUTO runs with fixed `-st FR` on primer-positive files, requires no additional configuration and does not change QC thresholds or saMBA eligibility. Existing site profiles remain applicable.
+
 saMBA analysis has scheduling priority over pre-analysis work, with project planning and asset preparation next. Priority does not preempt running tasks. CPU and memory budgets must therefore leave space for newly ready groups. Groups are scheduled individually as resources permit; no fixed rounds or artificial splitting of analysis groups are used.
 
 DADA2 receives the allocated thread count through `SAMBA_THREADS`; nested BLAS/OpenMP pools are restricted and RcppParallel receives the allocation. Core placement remains with the host scheduler. These settings and `mem_mb` are scheduling/program limits, **not OS-enforced CPU or memory quotas**. Observe actual process trees and disk I/O. On shared hosts, inherited `nice` / `ionice` priorities may be used according to site policy. If storage becomes saturated, reduce pre-analysis scan and conversion concurrency before increasing analysis concurrency.
@@ -123,6 +125,8 @@ snakemake all --snakefile "$REPO/workflow/Snakefile" \
 ```
 
 Verify `output_dir` still identifies the existing results and that the dry-run contains only expected work. Native code, input, parameter and environment changes may require reruns. Do not alter timestamps, discard provenance or disable rerun triggers to hide an unexpected dependency change. Preserve original FASTQs and the complete membership of every analysis group.
+
+Prefer a normal Git fast-forward update in the existing checkout and retain the batch's `.snakemake` directory. A fresh clone creates newer script timestamps; Snakemake 9.27.0 can therefore rerun completed stages even when the source contents and checkout path are unchanged. Review the native dry-run before resuming after a fresh clone.
 
 After reviewing the dry-run, start in the foreground by omitting `--dry-run`. For a background run in the existing activated Snakemake environment:
 

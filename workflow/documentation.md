@@ -39,7 +39,23 @@ PIMENTO 1.0.3 STD uses the default standard-primer library at `-m 0.50 -t 2`. No
 
 Every FASTQ entering PIMENTO receives ATP (`are_there_primers`) on its original orientation. ATP predicts end conservation as binary calls, not the fraction of primer-containing reads. Required STD modes must all be negative, ATP must be negative at both ends, and necessary reports must be complete. PE requires both mates to pass. Each mode has a separate output directory.
 
-The full library-wide primer proportions, selected-primer FASTA and selected-primer report are retained. An empty selected report counts as negative only when execution succeeded and all necessary outputs are valid. No additional primer-proportion review threshold is applied. Negative STD with positive ATP enters the AUTO candidate report, without executing AUTO. Earlier failures yield `NOT_RUN` for skipped detections, never a negative result.
+The full library-wide primer proportions, selected-primer FASTA and selected-primer report are retained. An empty selected report counts as negative only when execution succeeded and all necessary outputs are valid. No additional primer-proportion review threshold is applied. Earlier failures yield `NOT_RUN` for skipped detections, never a negative result. The `pimento_auto_candidates.tsv` triage list retains its specific definition: all required STD detections negative with an ATP-positive end.
+
+## AUTO candidate discovery
+
+PIMENTO 1.0.3 AUTO is a separate ordinary per-file rule downstream of the existing file QC record. Any positive required STD mode or positive ATP end triggers one AUTO invocation on that original FASTQ. This applies separately to PE mates, SE, R1-as-SE and diagnostic ORPHAN files. A positive reverse-complement STD detection still triggers AUTO on the original file; AUTO does not create another reverse complement.
+
+```bash
+pimento auto -i input.fastq.gz -o result -st FR
+```
+
+`FR` requests the author's forward and reverse searches. AUTO does not accept the STD `-m`, `-t` or `--merged` options, so these are not supplied. `F_auto` describes the input FASTQ's 5′ terminal consensus; `R_auto` describes the reverse-complement consensus of its 3′ end, not the paired-read R2 role. The [pinned PIMENTO 1.0.3 source](https://github.com/EBI-Metagenomics/PIMENTO/blob/566359d9581823a15827a9ea13613a5de1cd1ee4/pimento/pimento_cli.py) defines these options and outputs. The author's consensus, window and sampling defaults are retained. Candidates are hypotheses for manual inspection, not instructions to trim automatically.
+
+Each file has `work/pimento/RUN/ROLE/auto.json`, `pimento/RUN/ROLE/auto/` and `logs/pimento/RUN/ROLE/auto.log`. The report directory retains `result_bcv.tsv`, `result_cutoffs.tsv`, `result_chosen_cutoffs.txt` and `result_auto_primers.fasta`. Files without a qualifying positive screen receive `NOT_RUN`. `pimento_auto_results.tsv` records the original Run and file QC status, AUTO status, trigger evidence, candidate sequences, selected cutoffs, base-conservation evidence and output paths. Its `candidates_json`, `base_conservation_json` and `trigger_evidence_json` fields retain structured evidence. `manual_review_runs.tsv` adds an `auto_details` JSON list containing these records for each file role. AUTO errors appear as diagnostic records in failure reports. An AUTO `PASS` means that discovery completed with valid output, not that the original FASTQ passed primer QC. No AUTO result changes the existing Run decision or analysis membership.
+
+AUTO provides terminal base-conservation values and candidate cutoffs, not a primer/read matching fraction. Preserve its `window_mean_base_conservation` values as reported, without converting them into read-matching percentages. The `read_match_proportion` output field is empty because the software does not supply that measurement. STD matching-proportion reports remain available separately; no extra matching calculation or threshold is introduced.
+
+Nonzero exits and missing or malformed output are `ERROR`, including the upstream AUTO cutoff-search failure when it cannot establish a qualifying terminal pattern. They are never interpreted as negative primer evidence. Candidate discovery is a reporting branch: it may finish after a project's eligible Runs enter saMBA. Only dataset reports wait for its output.
 
 ## Status and project scheduling
 
@@ -65,7 +81,7 @@ Runs are grouped by BioProject and effective sequencing layout (PE or SE). When 
 
 Unlike upstream saMBA's layout detection across its supplied project, the workflow first separates eligible PE and SE Runs. It never splits one complete group into smaller jobs for throughput or combines distinct BioProjects. Users must assess mixed amplicon regions or protocols within a BioProject; no region-inference module is added.
 
-Snakemake schedules saMBA above pre-analysis tasks, with group planning and software/reference preparation next. Shared `pre_cpu`, per-stage slot and memory budgets reserve scheduling capacity for analysis. Preprocessing uses deterministic project priorities (1–80): two smaller projects, then one larger project, repeated. This starts large projects early while making compact projects ready for analysis. Shared PIMENTO software verification also has priority 90. Priority does not preempt running jobs. Ready groups proceed individually as resources become available, without fixed rounds or a dataset-wide QC barrier. MultiQC and dataset summaries are reporting tasks rather than analysis gates.
+Snakemake schedules saMBA above pre-analysis tasks, with group planning and software/reference preparation next. Shared `pre_cpu`, per-stage slot and memory budgets reserve scheduling capacity for analysis. Preprocessing uses deterministic project priorities (1–80): two smaller projects, then one larger project, repeated. This starts large projects early while making compact projects ready for analysis. Shared PIMENTO software verification also has priority 90. Priority does not preempt running jobs. Ready groups proceed individually as resources become available, without fixed rounds or a dataset-wide QC barrier. AUTO, MultiQC and dataset summaries are reporting tasks rather than analysis gates.
 
 ## saMBA integration
 
@@ -96,7 +112,7 @@ Success requires final `logs/QC_report.log` or `logs/QC_report_rerun.log`, the l
 
 Use the per-group native accession table, aggregate membership report and `fastq_ready_auto.tsv` to prepare reviewed inputs. Reanalyze reviewed and previously eligible Runs as a complete group in a new output directory or batch. Error learning and project QC depend on membership; independent batches cannot be silently appended as an equivalent analysis.
 
-Preserve input membership, effective layout, file fingerprints, reference identity, software versions and method parameters. Changes to signed group inputs or methods produce a new analysis version. The workflow does not encapsulate manual trimming, PIMENTO AUTO or downstream abundance integration and diversity analyses.
+Preserve input membership, effective layout, file fingerprints, reference identity, software versions and method parameters. Changes to signed group inputs or methods produce a new analysis version. The workflow does not encapsulate manual trimming or downstream abundance integration and diversity analyses. AUTO candidate discovery supplies evidence for manual inspection only.
 
 ## Python compatibility
 
@@ -104,7 +120,7 @@ The saMBA wrapper and shared file helpers support Python 3.10. SHA-256 is comput
 
 ## Tests
 
-GitHub Actions checks Python and shell syntax, Snakemake lint, and offline tests using synthetic FASTQs and deterministic tool fixtures. Tests exercise both input modes, metadata caching/failure, local file protection, layout policy, screening branches, saMBA result validation, resource declarations, native restart and targeted retries. An additional Python 3.10 job tests shared checksums and saMBA wrapper behavior without installing or modifying R packages. Tests do not download production datasets or reference databases and do not establish biological equivalence on real datasets.
+GitHub Actions checks Python and shell syntax, Snakemake lint, and offline tests using synthetic FASTQs and deterministic tool fixtures. Tests exercise both input modes, metadata caching/failure, local file protection, layout policy, screening branches, AUTO triggers and diagnostic failures, saMBA result validation, resource declarations, native restart and targeted retries. An additional Python 3.10 job tests shared checksums and saMBA wrapper behavior without installing or modifying R packages. Tests do not download production datasets or reference databases and do not establish biological equivalence on real datasets.
 
 ```bash
 python -m compileall -q workflow/scripts .test

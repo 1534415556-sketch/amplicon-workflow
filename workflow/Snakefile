@@ -23,6 +23,7 @@ include: "rules/common.smk"
 QC_REPORTS = [
     "run_status.tsv", "download_failures.tsv", "fastqc_failures.tsv", "pimento_failures.tsv",
     "manual_review_runs.tsv", "fastq_ready_auto.tsv", "pimento_auto_candidates.tsv",
+    "pimento_auto_results.tsv",
 ]
 ANALYSIS_REPORTS = [
     "samba_failures.tsv", "failures.tsv", "samba_projects.tsv",

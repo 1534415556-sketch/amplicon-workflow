@@ -132,6 +132,13 @@ def all_run_decisions(wc):
     return run_decisions(sorted(samples()))
 
 
+def all_auto_results(wc):
+    from types import SimpleNamespace
+    return [path(f"work/pimento/{run}/{role}/auto.json")
+            for run in sorted(samples())
+            for role in candidate_roles(SimpleNamespace(run=run))]
+
+
 def all_project_results(wc):
     return expand(path("work/project-status/{project}.json"), project=projects())
 

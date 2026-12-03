@@ -18,6 +18,7 @@ LABELS = {
     "pimento_version": "PIMENTO version",
     "pimento_std": "Standard primers",
     "pimento_atp": "End conservation",
+    "pimento_auto": "Infer primer candidates",
     "decide_file": "File QC decision",
     "decide_run": "Run QC decision",
     "samba_assets": "saMBA & reference",
@@ -31,7 +32,7 @@ LABELS = {
 }
 STAGES = {
     "retrieval": ({"prepare_metadata", "retrieve_sra", "convert_fastq", "validate_fastq"}, "#edf6fc", "#3682ae"),
-    "screening": ({"fastqc", "pimento_version", "pimento_std", "pimento_atp", "decide_file", "decide_run"}, "#eaf6f2", "#278674"),
+    "screening": ({"fastqc", "pimento_version", "pimento_std", "pimento_atp", "pimento_auto", "decide_file", "decide_run"}, "#eaf6f2", "#278674"),
     "analysis": ({"samba_assets", "plan_project", "samba_analysis", "collect_project"}, "#fff6e8", "#b27c27"),
 }
 

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add PIMENTO AUTO candidate discovery as an independent per-file reporting branch after a positive STD or ATP screen, preserving existing QC decisions and saMBA membership.
+- Report AUTO candidates, terminal base-conservation evidence, output paths and diagnostic failures while retaining the narrower STD-negative/ATP-positive triage list.
+
 - Use native Snakemake commands for preparation, execution, restart and targeted retries; remove the custom batch controller and migration/deployment wrappers.
 - Replace per-Run and per-file checkpoints with ordinary status-aware rules; retain one project planning checkpoint layer and existing signed analysis outputs.
 - Reuse completed metadata as the input index and cache local input lookup within each invocation.

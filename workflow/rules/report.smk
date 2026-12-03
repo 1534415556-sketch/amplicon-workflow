@@ -8,6 +8,7 @@ rule summarize_qc:
     input:
         metadata=metadata_path,
         runs=all_run_decisions,
+        auto=all_auto_results,
     output:
         expand(path("reports/{name}"), name=QC_REPORTS),
     log:
@@ -25,6 +26,7 @@ rule summarize_analysis:
         metadata=metadata_path,
         runs=all_run_decisions,
         projects=all_project_results,
+        auto=all_auto_results,
     output:
         expand(path("reports/{name}"), name=ANALYSIS_REPORTS),
     log:

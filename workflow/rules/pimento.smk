@@ -65,3 +65,24 @@ rule pimento_atp:
         env("pimento")
     script:
         "../scripts/screen.py"
+
+
+rule pimento_auto:
+    input:
+        validation=fastq_validation_path,
+        qc=path("work/file-qc/{run}/{role}.json"),
+        version=rules.pimento_version.output.status,
+    output:
+        status=path("work/pimento/{run}/{role}/auto.json"),
+        reports=directory(path("pimento/{run}/{role}/auto")),
+    log:
+        path("logs/pimento/{run}/{role}/auto.log"),
+    threads: 1
+    resources:
+        pimento_slots=1,
+        pre_cpu=lambda wc, threads: threads,
+        mem_mb=2048,
+    conda:
+        env("pimento")
+    script:
+        "../scripts/pimento_auto.py"

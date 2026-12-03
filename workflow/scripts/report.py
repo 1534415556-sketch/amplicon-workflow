@@ -1,6 +1,7 @@
 """Write tabular handoff and failure reports."""
 
 import csv
+import json
 import os
 import tempfile
 from pathlib import Path
@@ -25,6 +26,30 @@ PROJECT = [
     "bioproject", "analysis_group", "layout", "effective_analysis_layout", "signature",
     "status", "member_count", "sample_loss_count", "reason", "result_dir", "log_path",
 ]
+AUTO = [
+    "run_accession", "bioproject", "analysis_group", "role", "effective_layout",
+    "original_status", "file_qc_status", "auto_status", "triggered", "reason", "error_detail",
+    "candidates_json", "base_conservation_json", "trigger_evidence_json", "read_match_proportion",
+    "proportion_type", "window_starts", "report_directory", "status_path", "log_path",
+    "bcv_path", "cutoffs_path", "chosen_cutoffs_path", "primer_fasta_path",
+]
+
+
+def auto_rows(runs, results):
+    by_run = {run["run_accession"]: run for run in runs}
+    return [{**item, **identify(by_run[item["run_accession"]]),
+             "original_status": by_run[item["run_accession"]]["status"],
+             "auto_status": item["status"],
+             "effective_layout": by_run[item["run_accession"]]["effective_layout"],
+             "candidates_json": json.dumps(item.get("candidates", []), sort_keys=True),
+             "base_conservation_json": json.dumps(item.get("base_conservation", {}), sort_keys=True),
+             "trigger_evidence_json": json.dumps(item.get("trigger_evidence", []), sort_keys=True)}
+            for item in sorted(results, key=lambda item: (item["run_accession"], item["role"]))]
+
+
+def auto_failures(runs, results):
+    return [{**item, "stage": "pimento_auto", "status": item["auto_status"], "diagnostic_only": True}
+            for item in auto_rows(runs, results) if item["auto_status"] == "ERROR"]
 
 
 def write_tsv(path, columns, rows):
@@ -93,16 +118,24 @@ def handoff_row(run, file):
             "analysis_role": "SE" if run["effective_layout"] == "SE" and file["role"] in run["selected_roles"] else file["role"]}
 
 
-def summarize_qc(runs, directory):
-    failures = failures_for(runs)
+def summarize_qc(runs, directory, auto=()):
+    failures = failures_for(runs) + auto_failures(runs, auto)
     rows = [run_row(run) for run in runs]
+    details = auto_rows(runs, auto)
+    by_run = {}
+    for item in details:
+        if item["triggered"]:
+            by_run.setdefault(item["run_accession"], []).append({key: item.get(key) for key in AUTO})
+    for row in rows:
+        row["auto_details"] = json.dumps(by_run.get(row["run_accession"], []), sort_keys=True)
     reports = {
         "run_status": (RUN, rows),
         "download_failures": (FAILURE, [item for item in failures if item["stage"] in
                                        {"download", "conversion", "fastq_validation"}]),
         "fastqc_failures": (FAILURE, [item for item in failures if item["stage"] == "fastqc"]),
         "pimento_failures": (FAILURE, [item for item in failures if item["stage"].startswith("pimento")]),
-        "manual_review_runs": (RUN, [row for row in rows if row["status"] == "REVIEW"]),
+        "manual_review_runs": (RUN + ["auto_details"], [row for row in rows if row["status"] == "REVIEW"]),
+        "pimento_auto_results": (AUTO, details),
         "fastq_ready_auto": (HANDOFF, [
             handoff_row(run, file) for run in runs if run["status"] == "PASS"
             for file in run["files"] if file["role"] in run["selected_roles"]
@@ -116,7 +149,7 @@ def summarize_qc(runs, directory):
     write_reports(directory, reports)
 
 
-def summarize_analysis(runs, projects, directory):
+def summarize_analysis(runs, projects, directory, auto=()):
     project_rows = []
     project_failures = []
     losses = []
@@ -147,7 +180,7 @@ def summarize_analysis(runs, projects, directory):
         "samba_failures": (FAILURE, project_failures + losses),
         "samba_sample_losses": (FAILURE, losses),
         "samba_accessions": (["project", "srr"], accessions),
-        "failures": (FAILURE, failures_for(runs) + project_failures + losses),
+        "failures": (FAILURE, failures_for(runs) + auto_failures(runs, auto) + project_failures + losses),
     })
 
 
@@ -165,10 +198,11 @@ if "snakemake" in globals():
                      "failures": [failure], "validation_status": "NOT_RUN", "source": ""})
     runs.sort(key=lambda item: item["run_accession"])
     directory = Path(snakemake.output[0]).parent
+    auto = list(map(read_json, snakemake.input.auto))
     if snakemake.rule == "summarize_qc":
-        summarize_qc(runs, directory)
+        summarize_qc(runs, directory, auto)
     else:
-        summarize_analysis(runs, list(map(read_json, snakemake.input.projects)), directory)
+        summarize_analysis(runs, list(map(read_json, snakemake.input.projects)), directory, auto)
     log = Path(snakemake.log[0])
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text(f"Summarized {len(runs)} Runs\n", encoding="utf-8")
