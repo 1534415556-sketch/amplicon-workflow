@@ -33,7 +33,7 @@ The default `pair_policy: review` routes pairing anomalies to manual review. Wit
 
 ## Pre-analysis QC
 
-FastQC saves full HTML and ZIP reports. The workflow uses only the `Adapter Content` summary row: `PASS` permits primer screening; `WARN` and `FAIL` require review. `PASS` means that this module did not detect a signal meeting its warning threshold. Program errors and absent or malformed reports are `ERROR`; other FastQC modules do not affect automatic eligibility.
+FastQC 0.13.0 is invoked with `--threads` and `--outdir`, without the removed `--noextract` option. It saves full HTML and ZIP reports. The workflow uses only the `Adapter Content` summary row: `PASS` permits primer screening; `WARN` and `FAIL` require review. `PASS` means that this module did not detect a signal meeting its warning threshold. Program errors and absent or malformed reports are `ERROR`; other FastQC modules do not affect automatic eligibility.
 
 PIMENTO 1.0.3 STD uses the default standard-primer library at `-m 0.50 -t 2`. Normal PE mates are screened separately without `--merged`. SE and R1-as-SE inputs are screened in the original orientation with `--merged`, then screened again with `--merged` after SeqKit generates a temporary reverse complement. The original file and analysis direction remain unchanged. Diagnostic ORPHAN files use unmerged STD detection.
 
@@ -90,9 +90,13 @@ Use the per-group native accession table, aggregate membership report and `fastq
 
 Preserve input membership, effective layout, file fingerprints, reference identity, software versions and method parameters. Changes to signed group inputs or methods produce a new analysis version. The workflow does not encapsulate manual trimming, PIMENTO AUTO or downstream abundance integration and diversity analyses.
 
+## Python compatibility
+
+The saMBA wrapper and shared file helpers support Python 3.10. SHA-256 is computed incrementally over binary chunks, producing the same digest as hashing the complete byte stream without requiring `hashlib.file_digest` (introduced in [Python 3.11](https://docs.python.org/3.11/library/hashlib.html#hashlib.file_digest)). Existing FASTQ and reference digests remain valid; this change does not alter analysis signatures or DADA2 settings. The controller and portable environment recipes keep their declared Python versions.
+
 ## Tests
 
-GitHub Actions checks Python and shell syntax, Snakemake lint, and offline tests using synthetic FASTQs and deterministic tool fixtures. Tests exercise both input modes, metadata caching/failure, local file protection, layout policy, screening branches, saMBA result validation, batch supervision, resource declarations and resumption. They do not download production datasets or reference databases and do not establish biological equivalence on real datasets.
+GitHub Actions checks Python and shell syntax, Snakemake lint, and offline tests using synthetic FASTQs and deterministic tool fixtures. Tests exercise both input modes, metadata caching/failure, local file protection, layout policy, screening branches, saMBA result validation, batch supervision, resource declarations and resumption. An additional Python 3.10 job tests shared checksums and saMBA wrapper behavior without installing or modifying R packages. Tests do not download production datasets or reference databases and do not establish biological equivalence on real datasets.
 
 ```bash
 python -m compileall -q workflow/scripts .test

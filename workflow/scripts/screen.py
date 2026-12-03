@@ -194,7 +194,7 @@ def main(smk):
     try:
         if stage == "fastqc":
             command(
-                ["fastqc", "--noextract", "--threads", str(smk.threads), "--outdir",
+                ["fastqc", "--threads", str(smk.threads), "--outdir",
                  str(reports), str(fastq)],
                 log_path, cwd=reports,
             )

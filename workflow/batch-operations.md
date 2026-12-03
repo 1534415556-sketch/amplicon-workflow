@@ -108,3 +108,24 @@ If a successful conversion produced corrupt FASTQs that validation quarantined,
 `--retry RUN:convert` can reuse the workflow-owned, validated SRA retained for
 that Run. It requires the published FASTQ cache and pending conversion directory
 to be absent; verified FASTQs are never removed or replaced to enable a retry.
+
+## Audited compatibility migration
+
+For initialized local FASTQ batches affected by FastQC 0.13.0 rejecting
+`--noextract`, follow the [migration procedure](../deploy/migration.md). It
+requires stopped tasks, unchanged original sources/configuration and a separate
+upgrade checkout. `plan` and `apply` do not run scientific jobs; `apply` backs up
+state and sets a prepared migration ID while preserving resource settings.
+
+```bash
+bash run_batch.sh --batch study-b --results-root /path/to/results \
+  --resume --migration MIGRATION_ID --dry-run
+# After reviewing the native DAG:
+bash run_batch.sh --batch study-b --results-root /path/to/results \
+  --resume --migration MIGRATION_ID --background
+```
+
+Use the new checkout for these commands. The migration ID selects only recorded
+unsupported-option failures for forced retry in the full DAG. Normal source
+fingerprint and Snakemake rerun checks remain enabled. The procedure documents
+backup contents, supported reuse, interrupted execution and rollback.

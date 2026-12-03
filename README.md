@@ -55,7 +55,7 @@ Local input shares metadata and downstream rules while omitting SRA retrieval an
 
 ## Requirements
 
-Linux, Conda or Mamba, and Python 3.11 or newer in wrapper environments. Network access is needed for uncached ENA metadata and SRA retrieval. Reserve storage for outputs and, in SRA mode, archives and conversion scratch files. Separate [environment definitions](workflow/envs/) pin the software; compatible existing Conda environments can be configured per stage.
+Linux, Conda or Mamba, and the Python 3.12 controller environment. Stage environment recipes pin Python 3.11; an existing saMBA environment may retain Python 3.10. Network access is needed for uncached ENA metadata and SRA retrieval. Reserve storage for outputs and, in SRA mode, archives and conversion scratch files. Separate [environment definitions](workflow/envs/) pin the software; compatible existing Conda environments can be configured per stage.
 
 <details>
 <summary><strong>Software and reference versions</strong></summary>
@@ -64,9 +64,9 @@ Linux, Conda or Mamba, and Python 3.11 or newer in wrapper environments. Network
 | --- | --- |
 | Snakemake | 9.27.0 |
 | SRA Toolkit | 2.11.0 |
-| FastQC / OpenJDK | 0.11.8 / 11 |
+| FastQC / OpenJDK | 0.13.0 / 11 |
 | MultiQC | 1.35 |
-| PIMENTO / SeqKit | 1.0.3 / 2.10.1 |
+| PIMENTO / SeqKit | 1.0.3 / 2.14.0 |
 | saMBA | Commit `1105daf66e56e2b2e85f79d25231d470c6a5cf48` |
 | R / DADA2 / tidyverse | 4.3.3 / 1.30.0 / 2.0.0 |
 | Taxonomy reference | SILVA 138.2 SSURef NR99 to genus |
@@ -149,7 +149,7 @@ bash run_batch.sh --batch study-b --resume --background
 bash run_batch.sh --batch study-b --status
 ```
 
-Results default to `results/BATCH/workflow/`; use `--results-root` consistently for another location. See [batch operations](workflow/batch-operations.md) for safe stopping, retries, profile overrides and shared-resource locking.
+Results default to `results/BATCH/workflow/`; use `--results-root` consistently for another location. See [batch operations](workflow/batch-operations.md) for safe stopping, retries, profile overrides and shared-resource locking. Initialized local FASTQ batches affected by FastQC 0.13.0 option errors can use the audited [compatibility migration](deploy/migration.md); keep the original checkout intact.
 
 ## Output files
 

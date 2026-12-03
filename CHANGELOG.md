@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add a narrow, audited stopped-batch migration for FastQC option failures, preserving configuration and resource profiles with backup and rollback.
+
+- Pin FastQC 0.13.0 and remove its unsupported `--noextract` option; retain HTML/ZIP parsing and Adapter Content criteria.
+- Support existing Python 3.10 saMBA environments with equivalent streaming SHA-256 hashing and a dedicated compatibility test job.
+
 - Correct the SeqKit reverse-complement thread option and verify changed input fingerprints before saMBA.
 - Add two accession-driven input modes: SRA retrieval and read-only local FASTQs.
 - Integrate the ENA metadata helper into the native DAG with validated caches, bounded retries and per-Run failures.

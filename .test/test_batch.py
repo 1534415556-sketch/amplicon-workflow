@@ -415,3 +415,93 @@ def test_batch_conversion_retry_reuses_retained_sra(tmp_path):
     assert {str(path): path.read_bytes() for path in (work / "download/.failed").rglob("*.gz")} == quarantined
     with pytest.raises(ValueError, match="No recorded"):
         batch.retry_targets(directory, "SRR108:convert")
+
+
+def test_audited_migration_target_resume_and_fingerprint_guard(setup):
+    args, root, _ = setup
+    directory, manifest = batch.prepare(batch.parser().parse_args(args))
+    target = directory / 'workflow/work/fastqc/SRR101/SE.json'
+    target.parent.mkdir(parents=True)
+    target.write_text('{"stage":"fastqc","status":"ERROR","reason":"command_failed"}')
+    ident = 'fastqc-compat-test'
+    manifest['migration'] = {'id':ident, 'phase':'prepared', 'targets':[str(target)],
+                             'target_hashes':{str(target):batch.digest(target)},
+                             'runtime_source_cache':str(directory / 'migrations' / ident / 'source-cache')}
+    add_migration_audit(directory, manifest)
+    batch.atomic_json(directory / 'batch.json', manifest)
+    resume = ['--batch','a','--results-root',str(root),'--resume']
+    with pytest.raises(ValueError, match='prepared migration'):
+        batch.main(resume)
+    assert batch.main(resume + ['--migration',ident,'--dry-run']) == 0
+    command = (directory / 'workflow/mock-command.txt').read_text()
+    assert '--forcerun' in command and '-- all' in command and '--runtime-source-cache-path' in command
+    assert batch.read_json(directory/'batch.json')['migration']['phase'] == 'prepared'
+    # A completed repair is not forced again after interruption.
+    repaired_fastqc(directory, target)
+    assert batch.migration_targets(directory, manifest, ident) == []
+    assert batch.main(resume + ['--migration',ident]) == 0
+    assert '--forcerun' not in (directory/'workflow/mock-command.txt').read_text()
+    assert batch.read_json(directory/'batch.json')['migration']['phase'] == 'attempted'
+    assert batch.main(resume + ['--dry-run']) == 0
+    config = directory/'local.yaml'
+    config.write_text(config.read_text()+'\n# unapproved change\n')
+    with pytest.raises(ValueError, match='configuration changed'):
+        batch.main(resume + ['--migration',ident,'--dry-run'])
+
+
+def test_migration_does_not_mark_unchanged_error_as_attempted(setup):
+    args, root, _ = setup
+    directory, manifest = batch.prepare(batch.parser().parse_args(args))
+    target=directory/'workflow/work/fastqc/SRR101/R1.json'
+    target.parent.mkdir(parents=True)
+    target.write_text('{"status":"ERROR"}')
+    ident='unchanged'
+    manifest['migration']={'id':ident,'phase':'prepared','targets':[str(target)],
+                          'target_hashes':{str(target):batch.digest(target)},
+                          'runtime_source_cache':str(directory/'migrations'/ident/'source-cache')}
+    add_migration_audit(directory, manifest)
+    batch.atomic_json(directory/'batch.json',manifest)
+    with pytest.raises(RuntimeError, match='remain unchanged'):
+        batch.main(['--batch','a','--results-root',str(root),'--resume','--migration',ident])
+    assert batch.read_json(directory/'batch.json')['migration']['phase']=='prepared'
+    assert batch.read_json(directory/'controller.json')['state']=='ERROR'
+
+
+def add_migration_audit(directory, manifest):
+    audit = directory/'migrations'/manifest['migration']['id']/'audit.json'
+    audit.parent.mkdir(parents=True,exist_ok=True)
+    manifest['migration']['audit_path'] = str(audit)
+    batch.atomic_json(audit, {'new_manifest':manifest})
+    manifest['migration']['audit_sha256'] = batch.digest(audit)
+
+
+def repaired_fastqc(directory, target):
+    import zipfile
+    reports = directory/'workflow/fastqc'/target.parent.name/target.stem
+    reports.mkdir(parents=True,exist_ok=True)
+    (reports/'reads_fastqc.html').write_text('<html>report</html>')
+    with zipfile.ZipFile(reports/'reads_fastqc.zip','w') as archive:
+        archive.writestr('reads_fastqc/summary.txt','PASS\tAdapter Content\treads.fastq.gz\n')
+        archive.writestr('reads_fastqc/fastqc_data.txt','##FastQC\t0.13.0\n')
+    target.write_text(json.dumps({'stage':'fastqc','status':'PASS','role':target.stem,
+                                 'reason':'adapter_pass','adapter_status':'PASS','fastqc_version':'0.13.0',
+                                 'report_directory':str(reports),
+                                 'log_path':str(directory/'workflow/logs/fastqc'/target.parent.name/(target.stem+'.log'))}))
+
+
+def test_migration_rejects_corrupt_changed_target_and_audit(setup):
+    args, root, _ = setup
+    directory, manifest = batch.prepare(batch.parser().parse_args(args))
+    target=directory/'workflow/work/fastqc/SRR101/R1.json'
+    target.parent.mkdir(parents=True)
+    target.write_text('{"status":"ERROR"}')
+    manifest['migration']={'id':'audit-check','phase':'prepared','targets':[str(target)],
+                          'target_hashes':{str(target):batch.digest(target)},
+                          'runtime_source_cache':str(directory/'migrations/audit-check/source-cache')}
+    add_migration_audit(directory,manifest)
+    target.write_text('{bad')
+    with pytest.raises(ValueError,match='terminal record'):
+        batch.migration_targets(directory,manifest,'audit-check')
+    manifest['migration']['targets']=[]
+    with pytest.raises(ValueError,match='no longer matches'):
+        batch.migration_targets(directory,manifest,'audit-check')

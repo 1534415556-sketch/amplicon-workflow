@@ -91,7 +91,9 @@ md5sum resources/silva_nr99_v138.2_toGenus_trainset.fa.gz
 sha256sum resources/silva_nr99_v138.2_toGenus_trainset.fa.gz
 ```
 
-With Conda deployment enabled, [stage environments](../workflow/envs) can be overridden by installed environment names, absolute prefixes, or alternate environment YAML files. Supported keys are `download`, `fastqc`, `pimento`, `samba`, `multiqc` and `python`. Use absolute paths for alternate YAML definitions. Wrapper environments require Python 3.11 or newer; an old Python 2 environment is unsuitable even when it contains FastQC. With `--no-conda`, the required executables must be available on the controller's `PATH`.
+With Conda deployment enabled, [stage environments](../workflow/envs) can be overridden by installed environment names, absolute prefixes, or alternate environment YAML files. Supported keys are `download`, `fastqc`, `pimento`, `samba`, `multiqc` and `python`. Use absolute paths for alternate YAML definitions. Recipes use Python 3.11 for stage wrappers and Python 3.12 for the controller. The saMBA wrapper also supports an existing Python 3.10 environment through streaming SHA-256 hashing; rebuilding the R environment is unnecessary. A Python 2 environment is unsuitable even when it contains FastQC. With `--no-conda`, the required executables must be available on the controller's `PATH`.
+
+FastQC is fixed at 0.13.0 with Python 3.11 and OpenJDK 11 in its recipe. The recipe was solver-checked for `linux-64` with Python 3.11.9 and OpenJDK 11.0.23. The wrapper requests HTML and ZIP reports without `--noextract`, which this FastQC version no longer accepts. Report parsing and the Adapter Content acceptance rule are unchanged. The existing SeqKit 2.14.0 pin and other package versions are retained. Compatible installed environments can be reused through `environments`; SeqKit continues to use `seq -r -p -j`. Record installed software versions with the [preflight tool](../deploy/README.md).
 
 ## Resource budgets
 
@@ -125,3 +127,13 @@ bash run_batch.sh --batch study-a --retry SRR123:validate --background
 ```
 
 Run these examples separately, waiting for the preceding controller to exit. See [batch operations](../workflow/batch-operations.md) for exact stage/role selectors, status interpretation, immutable snapshots and safe stopping. Never delete lock files to bypass an active controller.
+
+## Compatibility migration
+
+The [FastQC compatibility migration](../deploy/migration.md) upgrades a stopped
+local FASTQ batch through a separate verified checkout, with state backups,
+source/configuration fingerprints, an explicit native dry-run and rollback.
+It preserves the existing configuration and resource profile. It is limited to
+the reviewed FastQC option and equivalent SHA-256 changes; ordinary edits still
+require a new batch. Do not update an initialized batch's manifest by hand or
+pull into its recorded source checkout to bypass the guard.

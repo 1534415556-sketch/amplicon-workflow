@@ -204,6 +204,10 @@ def load_batch(args):
     if not manifest or manifest.get("batch") != args.batch:
         raise ValueError("No initialized batch found")
     if not (args.status or args.stop):
+        if manifest.get("migration", {}).get("phase") == "rolling_back":
+            raise ValueError("Migration rollback is in progress; finish rollback before resuming")
+        if manifest.get("migration"):
+            verify_migration_audit(batch, manifest)
         for name, expected in manifest["snapshots"].items():
             path = batch / name
             if not inside(path, batch) or path.is_symlink() or digest(path) != expected:
@@ -314,6 +318,64 @@ def snakemake_command(batch, manifest):
     return command
 
 
+def verify_migration_audit(batch, manifest):
+    migration = manifest["migration"]
+    identifier = migration.get("id", "")
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", identifier):
+        raise ValueError("Invalid migration identifier")
+    audit = Path(migration.get("audit_path", ""))
+    expected_path = batch / "migrations" / identifier / "audit.json"
+    if audit != expected_path or audit.is_symlink() or not inside(audit, expected_path.parent):
+        raise ValueError("Unsafe migration audit path")
+    if digest(audit) != migration.get("audit_sha256"):
+        raise ValueError("Migration audit fingerprint mismatch")
+    evidence = read_json(audit)
+    current = json.loads(json.dumps(manifest))
+    current["migration"].pop("audit_sha256", None)
+    current["migration"].pop("attempted_at", None)
+    if current["migration"]["phase"] not in {"prepared", "attempted"}:
+        raise ValueError("Unknown migration phase")
+    current["migration"]["phase"] = "prepared"
+    if not evidence or current != evidence.get("new_manifest"):
+        raise ValueError("Migrated manifest no longer matches its audit")
+
+
+def migration_targets(batch, manifest, migration_id):
+    """Force only unchanged pre-upgrade failures; completed repairs survive resume."""
+    verify_migration_audit(batch, manifest)
+    migration = manifest.get("migration", {})
+    if migration.get("id") != migration_id or migration.get("phase") not in {"prepared", "attempted"}:
+        raise ValueError("No matching prepared/attempted migration for this batch")
+    targets = []
+    for value in migration.get("targets", []):
+        path = Path(value)
+        relative = path.relative_to(batch / "workflow/work/fastqc")
+        if len(relative.parts) != 2 or not RUN.fullmatch(relative.parts[0]) or relative.name not in {
+            "R1.json", "R2.json", "SE.json", "ORPHAN.json"
+        } or path.is_symlink() or not inside(path, batch / "workflow/work/fastqc"):
+            raise ValueError("Unsafe migration FastQC target")
+        if value not in migration["target_hashes"]:
+            raise ValueError("Migration target has no recorded original fingerprint")
+        if not path.exists() or digest(path) == migration["target_hashes"][value]:
+            targets.append(str(path))
+        else:
+            result = read_json(path)
+            if not isinstance(result, dict) or result.get("stage") != "fastqc" or result.get("role") != path.stem or result.get("status") not in {"PASS", "REVIEW", "ERROR"}:
+                raise ValueError(f"Changed migration target is not a complete FastQC terminal record: {path}")
+            expected_log = batch / "workflow/logs/fastqc" / path.parent.name / (path.stem + ".log")
+            expected_reports = batch / "workflow/fastqc" / path.parent.name / path.stem
+            if result.get("log_path") != str(expected_log) or result.get("report_directory") != str(expected_reports):
+                raise ValueError(f"Changed FastQC record has inconsistent output identity: {path}")
+            if result["status"] in {"PASS", "REVIEW"}:
+                from screen import parse_fastqc
+                parsed = parse_fastqc(expected_reports)
+                if parsed["fastqc_version"] != "0.13.0" or result.get("fastqc_version") != "0.13.0" or parsed["adapter_status"] != result.get("adapter_status") or (result["status"] == "PASS") != (parsed["adapter_status"] == "PASS"):
+                    raise ValueError(f"Changed FastQC record does not match complete 0.13.0 reports: {path}")
+            elif result.get("reason") not in {"command_failed", "incomplete_or_invalid_report"} or not result.get("error_detail"):
+                raise ValueError(f"Changed FastQC ERROR has no complete failure evidence: {path}")
+    return targets
+
+
 def execute(batch, manifest, args):
     descriptors = []
     child = None
@@ -337,12 +399,22 @@ def execute(batch, manifest, args):
         for sig in (signal.SIGINT, signal.SIGTERM):
             old_handlers[sig] = signal.signal(sig, stop)
         command = snakemake_command(batch, manifest)
+        migration = manifest.get("migration", {})
+        if migration:
+            cache = Path(migration["runtime_source_cache"])
+            if not inside(cache, batch / "migrations" / migration["id"]):
+                raise ValueError("Unsafe migration source cache path")
+            command += ["--runtime-source-cache-path", str(cache / uuid.uuid4().hex)]
         command += ["--dry-run"] if args.dry_run else []
         if args.retry:
             targets = retry_targets(batch, args.retry)
             # Keep downstream consumers in the same DAG as forced checkpoints.
             # A separate target-only invocation can leave old decisions current.
             command += ["--forcerun", *targets, "--", "all", *targets]
+        if args.migration:
+            targets = migration_targets(batch, manifest, args.migration)
+            if targets:
+                command += ["--forcerun", *targets, "--", "all", *targets]
         commands = [command]
         with (batch / "controller.log").open("a", buffering=1) as log:
             for argv in commands:
@@ -359,6 +431,13 @@ def execute(batch, manifest, args):
             else:
                 returncode = 0
         returncode = 130 if interrupted else returncode
+        if not returncode and args.migration and not args.dry_run:
+            if migration_targets(batch, manifest, args.migration):
+                raise RuntimeError("Original FastQC migration failures remain unchanged; inspect controller.log")
+            # An attempted repair can produce a new scientific ERROR or REVIEW.
+            # This records execution, not scientific success.
+            manifest["migration"].update(phase="attempted", attempted_at=stamp())
+            atomic_json(batch / "batch.json", manifest)
         control.update(state="STOPPED" if interrupted else ("FINISHED" if returncode == 0 else "ERROR"), exit_code=returncode, finished_at=stamp())
         atomic_json(batch / "controller.json", control)
         return returncode
@@ -468,6 +547,7 @@ def parser():
     action.add_argument("--status", action="store_true")
     action.add_argument("--stop", action="store_true")
     action.add_argument("--retry", metavar="RUN:STAGE[:ROLE[:MODE]]")
+    p.add_argument("--migration", metavar="ID", help="Resume an audited compatibility migration and retry its original FastQC failures")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--background", action="store_true")
     p.add_argument("--_execute", action="store_true", help=argparse.SUPPRESS)
@@ -477,12 +557,19 @@ def parser():
 
 def main(argv=None):
     args = parser().parse_args(argv)
+    if args.migration and not (args.resume or args._execute):
+        raise ValueError("--migration requires --resume")
+    if args.migration and args.retry:
+        raise ValueError("Use either --migration or --retry")
     existing = args.resume or args.status or args.stop or args.retry or args._execute
     if (args.stop or args.status) and (args.background or args.dry_run):
         raise ValueError("--status/--stop cannot be combined with --background or --dry-run")
     if existing and any((args.runs, args.mode, args.fastq_dir, args.fastq_map, args.metadata_cache, args.config, args.profile, args.pair_policy, args.site_lock, args.attach_existing, args.no_conda, args.snakemake != "snakemake")):
         raise ValueError("Existing batches use immutable input/configuration snapshots; use a new batch for changes")
     batch, manifest = load_batch(args) if existing else prepare(args)
+    pending = manifest.get("migration", {})
+    if pending.get("phase") == "prepared" and not (args.status or args.stop) and args.migration != pending["id"]:
+        raise ValueError(f"Batch has a prepared migration; inspect its audit and use --resume --migration {pending['id']}")
     if args.status:
         print(json.dumps(status(batch, manifest), indent=2))
         return 0
@@ -511,6 +598,8 @@ def main(argv=None):
             command.append("--dry-run")
         if args.retry:
             command += ["--retry", args.retry]
+        if args.migration:
+            command += ["--migration", args.migration]
         if (batch / "controller.log").is_symlink():
             raise ValueError("Controller log may not be a symlink")
         with (batch / "controller.log").open("a") as log:

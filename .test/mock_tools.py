@@ -124,7 +124,8 @@ def compress():
 
 
 def fastqc():
-    if version("FastQC v0.11.8"):
+    assert "--noextract" not in ARGS
+    if version("FastQC v0.13.0"):
         return
     source = Path(ARGS[-1])
     run = accession(source)
@@ -144,7 +145,7 @@ def fastqc():
         )
         archive.writestr(
             f"{prefix}/fastqc_data.txt",
-            "##FastQC\t0.11.8\n>>Basic Statistics\tpass\n>>END_MODULE\n",
+            "##FastQC\t0.13.0\n>>Basic Statistics\tpass\n>>END_MODULE\n",
         )
 
 
@@ -184,7 +185,7 @@ def pimento():
 
 
 def seqkit():
-    if version("seqkit v2.10.1"):
+    if version("seqkit v2.14.0"):
         return
     assert ARGS[0] == "seq" and "-r" in ARGS and "-p" in ARGS
     assert opt("-j") in {"1", "2"} and "-t" not in ARGS

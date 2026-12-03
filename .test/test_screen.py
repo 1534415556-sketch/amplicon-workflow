@@ -59,16 +59,17 @@ def test_atp_flags_are_ordered_and_complete(tmp_path):
         parse_atp(tmp_path)
 
 
-def test_fastqc_other_modules_are_informational(tmp_path):
+@pytest.mark.parametrize("version", ["0.11.8", "0.13.0"])
+def test_fastqc_other_modules_are_informational(tmp_path, version):
     (tmp_path / "sample_fastqc.html").write_text("<html>FastQC report</html>")
     archive = tmp_path / "sample_fastqc.zip"
     with ZipFile(archive, "w") as reports:
         reports.writestr("sample_fastqc/summary.txt", "FAIL\tPer base N content\tsample.fq\n"
                          "PASS\tAdapter Content\tsample.fq\n")
-        reports.writestr("sample_fastqc/fastqc_data.txt", "##FastQC\t0.11.8\n")
+        reports.writestr("sample_fastqc/fastqc_data.txt", f"##FastQC\t{version}\n")
     status = parse_fastqc(tmp_path)
     assert status["adapter_status"] == "PASS"
-    assert status["fastqc_version"] == "0.11.8"
+    assert status["fastqc_version"] == version
     assert Path(status["zip_path"]) == archive
 
 
@@ -117,3 +118,26 @@ def test_reverse_complement_uses_seqkit_thread_flag_and_preserves_pimento_flag(t
     assert pimento[pimento.index("-m") + 1] == "0.50" and "--merged" in pimento
     assert seqkit[-1] == str(original)
     assert pimento[pimento.index("-i") + 1] != str(original)
+
+
+@pytest.mark.parametrize("adapter,status", [("PASS","PASS"),("WARN","REVIEW"),("FAIL","REVIEW")])
+def test_fastqc_013_cli_keeps_adapter_gate(tmp_path, monkeypatch, adapter, status):
+    reports = tmp_path / "reports"
+    output = tmp_path / "status.json"
+    source = tmp_path / "input.fastq.gz"
+    log = tmp_path / "fastqc.log"
+    def execute(args, log_path, *, cwd):
+        assert args == ["fastqc", "--threads", "1", "--outdir", str(reports), str(source)]
+        (reports / "input_fastqc.html").write_text("<html>FastQC</html>")
+        with ZipFile(reports / "input_fastqc.zip", "w") as archive:
+            archive.writestr("input_fastqc/summary.txt", f"FAIL\tPer base sequence quality\tinput.fastq.gz\n{adapter}\tAdapter Content\tinput.fastq.gz\n")
+            archive.writestr("input_fastqc/fastqc_data.txt", "##FastQC\t0.13.0\n")
+    monkeypatch.setattr(screen, "command", execute)
+    smk = SimpleNamespace(params=SimpleNamespace(stage="fastqc"),log=[str(log)],
+                          wildcards=SimpleNamespace(role="SE"),input=SimpleNamespace(fastq=str(source)),
+                          output=SimpleNamespace(status=str(output),reports=str(reports)),threads=1)
+    screen.main(smk)
+    record = json.loads(output.read_text())
+    assert record["status"] == status
+    assert record["adapter_status"] == adapter
+    assert record["fastqc_version"] == "0.13.0"
