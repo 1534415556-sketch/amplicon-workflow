@@ -113,6 +113,17 @@ Use a UTF-8 tab-separated table with one row per unique Run. Archive-reported la
 
 [View the example table](config/samples.example.tsv).
 
+### Preparing a samples table from Run accessions
+
+If only public Run accessions are available, put one `SRR`, `ERR` or `DRR` accession on each line of a text file. The optional metadata helper uses the [ENA file report API](https://ena-docs.readthedocs.io/en/latest/retrieval/programmatic-access/file-reports.html) to prepare the three-column input table:
+
+```bash
+python workflow/scripts/fetch_metadata.py \
+  --input accessions.txt --output samples.tsv
+```
+
+The helper requests `run_accession`, `study_accession` and `library_layout`, validates the returned Run and BioProject, removes duplicate input entries, and records unresolved or invalid entries in `metadata_failures.tsv` beside the output table (or the path supplied with `--failures`). A nonempty successful subset is written even if some entries fail. Review and resolve failures before declaring the dataset complete. If no entry is resolved, the helper returns a nonzero exit status. The helper does not download FASTQs; an existing complete samples table can be used without running it.
+
 ## Usage
 
 From the repository root, inspect the initial DAG:
